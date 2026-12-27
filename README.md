@@ -4,7 +4,7 @@ A self-hosted **Cloudflare CMS** monorepo template designed to be forked and shi
 
 Loom weaves together Cloudflare's native primitives with a clean, extensible stack:
 
-- **Infrastructure:** [Alchemy](https://alchemy.run) Single Stack monorepo (`alchemy.run.ts`) + **Turborepo** + **pnpm**
+- **Infrastructure & Tooling:** [Alchemy](https://alchemy.run) Single Stack monorepo (`alchemy.run.ts`) + **Turborepo** + **Vite+ (`vp`)** (Oxfmt, `@cloudflare/oxlint-config/vite-plus`, Vitest 5, staged hooks) + **pnpm**
 - **Cloudflare Native:** **D1** (SQLite + auto-applied migrations), **R2** (media storage), **Cloudflare Images** (edge transforms + local Sharp emulation), and **Cloudflare Email Service** (`send_email` binding)
 - **Backend (`apps/api`):** **Effect-TS 4** composable service & router layers + **Drizzle ORM** + **Better Auth** (passwordless 6-digit Email OTP)
 - **CMS Studio (`apps/studio`):** **TanStack Start** + **UI SDK** (`@ui-sdk/react`, `@ui-sdk/core`) + **Tailwind CSS v4**
@@ -17,6 +17,7 @@ Loom weaves together Cloudflare's native primitives with a clean, extensible sta
 ```text
 loom/
 ├── alchemy.run.ts               # Single Stack root: D1, R2, Images, Email, API, Studio & Web
+├── vite.config.ts               # Vite+ unified config (Cloudflare Oxlint, Oxfmt, Vitest 5, staged)
 ├── turbo.json                   # Turborepo build & typecheck pipeline
 ├── apps/
 │   ├── api/                     # @loom/api    — Effect-TS CMS backend Worker
@@ -115,11 +116,15 @@ const settings = await loom.global("site-settings").get();
 
 ## Scripts
 
-| Command            | Description                                                      |
-| ------------------ | ---------------------------------------------------------------- |
-| `pnpm dev`         | Run the full Alchemy single stack locally                        |
-| `pnpm build`       | Build all apps via Turborepo                                     |
-| `pnpm typecheck`   | Typecheck every workspace package and app                        |
-| `pnpm db:generate` | Generate a new Drizzle SQL migration in `packages/db/migrations` |
-| `pnpm plan`        | Preview Cloudflare infrastructure changes                        |
-| `pnpm deploy`      | Provision and deploy the full stack to Cloudflare                |
+| Command            | Description                                                             |
+| ------------------ | ----------------------------------------------------------------------- |
+| `pnpm dev`         | Run the full Alchemy single stack locally                               |
+| `pnpm check`       | Run Vite+ `vp check` (Oxfmt + type-aware Cloudflare Oxlint) + `tsc`     |
+| `pnpm fmt`         | Format all files with Vite+ Oxfmt (including import & Tailwind sorting) |
+| `pnpm test`        | Run unit tests via Vite+ (`vp test run`)                                |
+| `pnpm staged`      | Run Vite+ staged-file checks (`vp check --fix`)                         |
+| `pnpm build`       | Build all apps via Turborepo                                            |
+| `pnpm typecheck`   | Typecheck every workspace package and root configs                      |
+| `pnpm db:generate` | Generate a new Drizzle v1 SQL migration in `packages/db/migrations`     |
+| `pnpm plan`        | Preview Cloudflare infrastructure changes                               |
+| `pnpm deploy`      | Provision and deploy the full stack to Cloudflare                       |

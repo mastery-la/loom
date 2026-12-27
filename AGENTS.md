@@ -4,23 +4,26 @@ Loom is a self-hosted **Cloudflare CMS** monorepo template designed to be forked
 
 ## Monorepo Map
 
-| Path              | Package        | Responsibility                                                                               |
-| ----------------- | -------------- | -------------------------------------------------------------------------------------------- |
-| `alchemy.run.ts`  | root           | Single Stack Alchemy v2 infrastructure (D1, R2, Images, Email, Workers, TanStack Start apps) |
-| `packages/schema` | `@loom/schema` | Code-first content model DSL (`fields.ts`, `define.ts`) and active schema (`loom.config.ts`) |
-| `packages/db`     | `@loom/db`     | Drizzle ORM v1 SQLite/D1 schema (`schema.ts`) and v1 folder migrations (`migrations/`)       |
-| `packages/client` | `@loom/client` | Typed Content Delivery SDK for `apps/web` and external frontends                             |
-| `packages/ui`     | `@loom/ui`     | Loom Design System built on `@ui-sdk/react`, `@ui-sdk/core`, and Tailwind CSS v4             |
-| `apps/api`        | `@loom/api`    | Effect-TS 4 CMS backend Worker (D1, R2, Images, Cloudflare Email, Better Auth OTP)           |
-| `apps/studio`     | `@loom/studio` | TanStack Start editorial admin UI                                                            |
-| `apps/web`        | `@loom/web`    | Starter TanStack Start public website pre-wired to `@loom/client`                            |
+| Path              | Package        | Responsibility                                                                                                        |
+| ----------------- | -------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `alchemy.run.ts`  | root           | Single Stack Alchemy v2 infrastructure (D1, R2, Images, Email, Workers, TanStack Start apps)                          |
+| `vite.config.ts`  | root           | **Vite+ (`vp`)** unified config: `@cloudflare/oxlint-config/vite-plus`, Oxfmt, Vitest 5 (`test`), and `staged` checks |
+| `packages/schema` | `@loom/schema` | Code-first content model DSL (`fields.ts`, `define.ts`) and active schema (`loom.config.ts`)                          |
+| `packages/db`     | `@loom/db`     | Drizzle ORM v1 SQLite/D1 schema (`schema.ts`) and v1 folder migrations (`migrations/`)                                |
+| `packages/client` | `@loom/client` | Typed Content Delivery SDK for `apps/web` and external frontends                                                      |
+| `packages/ui`     | `@loom/ui`     | Loom Design System built on `@ui-sdk/react`, `@ui-sdk/core`, and Tailwind CSS v4                                      |
+| `apps/api`        | `@loom/api`    | Effect-TS 4 CMS backend Worker (D1, R2, Images, Cloudflare Email, Better Auth OTP)                                    |
+| `apps/studio`     | `@loom/studio` | TanStack Start editorial admin UI                                                                                     |
+| `apps/web`        | `@loom/web`    | Starter TanStack Start public website pre-wired to `@loom/client`                                                     |
 
 ## Anti-Slop Rules (Strictly Enforced)
 
 1. **Zero unsafe TypeScript escape hatches.**
    - Never use `any`, `@ts-ignore`, non-null assertions (`!`), or unsafe `as` casts.
    - Narrow with type guards, Effect `Predicate`, or Effect `Schema` decoders.
-   - All rules from `@cloudflare/oxlint-config` (type-aware via `tsrs`) are errors.
+   - All rules from `@cloudflare/oxlint-config/vite-plus` (type-aware via Vite+'s bundled `tsrs`) are errors.
+   - Configure linting, formatting, testing, and staged checks in root `vite.config.ts` (`defineConfig` from `vite-plus`) — never add duplicate `.oxfmtrc.json`, `oxlint.config.ts`, `vitest.config.*`, or `.eslintrc.*` files.
+   - Import test APIs (`describe`, `it`, `expect`, `vi`) from `vite-plus/test`, never `vitest` directly.
 2. **Effect-TS 4 idioms in `apps/api`.**
    - Always check `node_modules/effect/AGENTS.md` before inventing Effect APIs.
    - Define services with `class Foo extends Context.Service<Foo, Shape>()("loom/api/...")` — never Effect v3 `Context.Tag`.
@@ -57,7 +60,8 @@ Read the relevant skill under `.agents/skills/` before extending Loom:
 Before finishing any task, run and ensure all checks pass with zero errors:
 
 ```bash
-pnpm fmt
-pnpm check   # runs oxfmt --check, type-aware oxlint, and workspace + root tsc
-pnpm build   # builds apps/studio and apps/web with Vite 8 + Cloudflare plugin
+pnpm fmt     # vp fmt (Oxfmt with import & Tailwind sorting)
+pnpm check   # vp check (Oxfmt + type-aware Cloudflare Oxlint) + workspace & root tsc
+pnpm test    # vp test run (Vitest 5 via vite-plus)
+pnpm build   # builds apps/studio and apps/web via Turborepo + Vite 8 + Cloudflare plugin
 ```
