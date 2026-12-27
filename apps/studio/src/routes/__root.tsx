@@ -1,10 +1,6 @@
 import { LoomToaster } from "@loom/ui";
-import {
-  HeadContent,
-  Outlet,
-  Scripts,
-  createRootRoute,
-} from "@tanstack/react-router";
+import { HeadContent, Outlet, Scripts, createRootRoute } from "@tanstack/react-router";
+
 import { AuthGate } from "../components/auth-gate.tsx";
 import { StudioShell } from "../components/studio-shell.tsx";
 import appCss from "../styles/app.css?url";
@@ -12,7 +8,7 @@ import appCss from "../styles/app.css?url";
 export const Route = createRootRoute({
   head: () => ({
     meta: [
-      { charSet: "utf-8" },
+      { charSet: "utf8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: "Loom Studio — Self-Hosted Cloudflare CMS" },
     ],

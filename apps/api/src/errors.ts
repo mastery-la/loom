@@ -1,12 +1,9 @@
 import { Schema } from "effect";
 
-export class ValidationError extends Schema.TaggedError<ValidationError>()(
-  "ValidationError",
-  {
-    message: Schema.String,
-    fields: Schema.optional(Schema.Record(Schema.String, Schema.String)),
-  },
-) {}
+export class ValidationError extends Schema.TaggedError<ValidationError>()("ValidationError", {
+  message: Schema.String,
+  fields: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+}) {}
 
 export class UnauthorizedError extends Schema.TaggedError<UnauthorizedError>()(
   "UnauthorizedError",
@@ -15,46 +12,31 @@ export class UnauthorizedError extends Schema.TaggedError<UnauthorizedError>()(
   },
 ) {}
 
-export class ForbiddenError extends Schema.TaggedError<ForbiddenError>()(
-  "ForbiddenError",
-  {
-    message: Schema.String,
-  },
-) {}
+export class ForbiddenError extends Schema.TaggedError<ForbiddenError>()("ForbiddenError", {
+  message: Schema.String,
+}) {}
 
-export class NotFoundError extends Schema.TaggedError<NotFoundError>()(
-  "NotFoundError",
-  {
-    resource: Schema.String,
-    id: Schema.String,
-    message: Schema.String,
-  },
-) {}
+export class NotFoundError extends Schema.TaggedError<NotFoundError>()("NotFoundError", {
+  resource: Schema.String,
+  id: Schema.String,
+  message: Schema.String,
+}) {}
 
-export class ConflictError extends Schema.TaggedError<ConflictError>()(
-  "ConflictError",
-  {
-    message: Schema.String,
-  },
-) {}
+export class ConflictError extends Schema.TaggedError<ConflictError>()("ConflictError", {
+  message: Schema.String,
+}) {}
 
-export class DatabaseError extends Schema.TaggedError<DatabaseError>()(
-  "DatabaseError",
-  {
-    operation: Schema.String,
-    message: Schema.String,
-    cause: Schema.optional(Schema.Defect()),
-  },
-) {}
+export class DatabaseError extends Schema.TaggedError<DatabaseError>()("DatabaseError", {
+  operation: Schema.String,
+  message: Schema.String,
+  cause: Schema.optional(Schema.Defect()),
+}) {}
 
-export class StorageError extends Schema.TaggedError<StorageError>()(
-  "StorageError",
-  {
-    operation: Schema.String,
-    message: Schema.String,
-    cause: Schema.optional(Schema.Defect()),
-  },
-) {}
+export class StorageError extends Schema.TaggedError<StorageError>()("StorageError", {
+  operation: Schema.String,
+  message: Schema.String,
+  cause: Schema.optional(Schema.Defect()),
+}) {}
 
 export class EmailDeliveryError extends Schema.TaggedError<EmailDeliveryError>()(
   "EmailDeliveryError",
@@ -94,7 +76,13 @@ export function errorStatus(error: LoomError): number {
   }
 }
 
-export function errorPayload(error: LoomError): Record<string, unknown> {
+export interface LoomErrorPayload {
+  readonly code: LoomError["_tag"];
+  readonly error: string;
+  readonly fields?: Record<string, string>;
+}
+
+export function errorPayload(error: LoomError): LoomErrorPayload {
   if (error._tag === "ValidationError" && error.fields) {
     return {
       code: error._tag,

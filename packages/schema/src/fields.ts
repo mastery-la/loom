@@ -1,4 +1,4 @@
-import { Schema } from "effect";
+import { Predicate, Schema } from "effect";
 
 export type FieldKind =
   | "text"
@@ -23,9 +23,38 @@ export interface MediaReference {
   readonly mimeType?: string;
 }
 
+export type JsonPrimitive = string | number | boolean | null;
+export type JsonValue = JsonPrimitive | ReadonlyArray<JsonValue> | JsonObject;
+export interface JsonObject {
+  readonly [key: string]: JsonValue;
+}
+
+export type FieldValue =
+  | string
+  | number
+  | boolean
+  | null
+  | ReadonlyArray<string>
+  | MediaReference
+  | JsonObject;
+
+export type EntryData = Record<string, FieldValue | undefined>;
+
 export interface SelectOption<V extends string = string> {
   readonly label: string;
   readonly value: V;
+}
+
+export interface FieldMeta {
+  readonly maxLength?: number;
+  readonly rows?: number;
+  readonly from?: string;
+  readonly min?: number;
+  readonly max?: number;
+  readonly step?: number;
+  readonly options?: ReadonlyArray<SelectOption>;
+  readonly accept?: string;
+  readonly collection?: string;
 }
 
 export interface BaseFieldOptions {
@@ -35,75 +64,103 @@ export interface BaseFieldOptions {
   readonly required?: boolean;
 }
 
-export interface FieldDefinition<TValue = unknown, TKind extends FieldKind = FieldKind> {
+export interface FieldDefinition<
+  TValue extends FieldValue = FieldValue,
+  TKind extends FieldKind = FieldKind,
+  TRequired extends boolean = boolean,
+> {
   readonly kind: TKind;
   readonly label: string;
   readonly description?: string;
   readonly placeholder?: string;
-  readonly required: boolean;
+  readonly required?: TRequired;
   readonly defaultValue?: TValue;
-  readonly meta?: Record<string, unknown>;
+  readonly meta?: FieldMeta;
   readonly _type?: TValue;
 }
 
-export type FieldMap = Record<string, FieldDefinition<any, any>>;
+export type AnyFieldDefinition = FieldDefinition<FieldValue, FieldKind, boolean>;
+export type FieldMap = Record<string, FieldDefinition<FieldValue, FieldKind, boolean>>;
 
-type InferFieldValue<F> = F extends FieldDefinition<infer V, any> ? V : never;
+type InferFieldValue<F> = F extends FieldDefinition<infer V, FieldKind, boolean> ? V : never;
+type IsRequiredField<F> = F extends FieldDefinition<FieldValue, FieldKind, true> ? true : false;
 
 export type InferFields<F extends FieldMap> = {
-  [K in keyof F as F[K]["required"] extends true ? K : never]: InferFieldValue<F[K]>;
+  [K in keyof F as IsRequiredField<F[K]> extends true ? K : never]: InferFieldValue<F[K]>;
 } & {
-  [K in keyof F as F[K]["required"] extends true ? never : K]?: InferFieldValue<F[K]>;
+  [K in keyof F as IsRequiredField<F[K]> extends true ? never : K]?: InferFieldValue<F[K]>;
 };
 
 export const f = {
-  text: <const R extends boolean = false>(
-    options: BaseFieldOptions & { readonly required?: R; readonly maxLength?: number; readonly defaultValue?: string },
-  ): FieldDefinition<string, "text"> & { readonly required: R } => ({
-    kind: "text",
-    label: options.label,
-    description: options.description,
-    placeholder: options.placeholder,
-    required: (options.required ?? false) as R,
-    defaultValue: options.defaultValue,
-    meta: options.maxLength ? { maxLength: options.maxLength } : undefined,
-  }),
+  text<const R extends boolean = false>(
+    options: BaseFieldOptions & {
+      readonly required?: R;
+      readonly maxLength?: number;
+      readonly defaultValue?: string;
+    },
+  ): FieldDefinition<string, "text", R> {
+    return {
+      kind: "text",
+      label: options.label,
+      description: options.description,
+      placeholder: options.placeholder,
+      required: options.required,
+      defaultValue: options.defaultValue,
+      meta: options.maxLength !== undefined ? { maxLength: options.maxLength } : undefined,
+    };
+  },
 
-  textarea: <const R extends boolean = false>(
-    options: BaseFieldOptions & { readonly required?: R; readonly rows?: number; readonly defaultValue?: string },
-  ): FieldDefinition<string, "textarea"> & { readonly required: R } => ({
-    kind: "textarea",
-    label: options.label,
-    description: options.description,
-    placeholder: options.placeholder,
-    required: (options.required ?? false) as R,
-    defaultValue: options.defaultValue,
-    meta: { rows: options.rows ?? 3 },
-  }),
+  textarea<const R extends boolean = false>(
+    options: BaseFieldOptions & {
+      readonly required?: R;
+      readonly rows?: number;
+      readonly defaultValue?: string;
+    },
+  ): FieldDefinition<string, "textarea", R> {
+    return {
+      kind: "textarea",
+      label: options.label,
+      description: options.description,
+      placeholder: options.placeholder,
+      required: options.required,
+      defaultValue: options.defaultValue,
+      meta: { rows: options.rows ?? 3 },
+    };
+  },
 
-  richText: <const R extends boolean = false>(
-    options: BaseFieldOptions & { readonly required?: R; readonly defaultValue?: string },
-  ): FieldDefinition<string, "richText"> & { readonly required: R } => ({
-    kind: "richText",
-    label: options.label,
-    description: options.description,
-    placeholder: options.placeholder,
-    required: (options.required ?? false) as R,
-    defaultValue: options.defaultValue,
-  }),
+  richText<const R extends boolean = false>(
+    options: BaseFieldOptions & {
+      readonly required?: R;
+      readonly defaultValue?: string;
+    },
+  ): FieldDefinition<string, "richText", R> {
+    return {
+      kind: "richText",
+      label: options.label,
+      description: options.description,
+      placeholder: options.placeholder,
+      required: options.required,
+      defaultValue: options.defaultValue,
+    };
+  },
 
-  slug: <const R extends boolean = true>(
-    options: BaseFieldOptions & { readonly required?: R; readonly from?: string },
-  ): FieldDefinition<string, "slug"> & { readonly required: R } => ({
-    kind: "slug",
-    label: options.label,
-    description: options.description,
-    placeholder: options.placeholder ?? "my-entry-slug",
-    required: (options.required ?? true) as R,
-    meta: { from: options.from ?? "title" },
-  }),
+  slug<const R extends boolean = true>(
+    options: BaseFieldOptions & {
+      readonly required?: R;
+      readonly from?: string;
+    },
+  ): FieldDefinition<string, "slug", R> {
+    return {
+      kind: "slug",
+      label: options.label,
+      description: options.description,
+      placeholder: options.placeholder ?? "my-entry-slug",
+      required: options.required,
+      meta: { from: options.from ?? "title" },
+    };
+  },
 
-  number: <const R extends boolean = false>(
+  number<const R extends boolean = false>(
     options: BaseFieldOptions & {
       readonly required?: R;
       readonly min?: number;
@@ -111,95 +168,123 @@ export const f = {
       readonly step?: number;
       readonly defaultValue?: number;
     },
-  ): FieldDefinition<number, "number"> & { readonly required: R } => ({
-    kind: "number",
-    label: options.label,
-    description: options.description,
-    placeholder: options.placeholder,
-    required: (options.required ?? false) as R,
-    defaultValue: options.defaultValue,
-    meta: { min: options.min, max: options.max, step: options.step },
-  }),
+  ): FieldDefinition<number, "number", R> {
+    return {
+      kind: "number",
+      label: options.label,
+      description: options.description,
+      placeholder: options.placeholder,
+      required: options.required,
+      defaultValue: options.defaultValue,
+      meta: { min: options.min, max: options.max, step: options.step },
+    };
+  },
 
-  boolean: (
+  boolean(
     options: BaseFieldOptions & { readonly defaultValue?: boolean },
-  ): FieldDefinition<boolean, "boolean"> & { readonly required: false } => ({
-    kind: "boolean",
-    label: options.label,
-    description: options.description,
-    required: false,
-    defaultValue: options.defaultValue ?? false,
-  }),
+  ): FieldDefinition<boolean, "boolean", false> {
+    return {
+      kind: "boolean",
+      label: options.label,
+      description: options.description,
+      required: false,
+      defaultValue: options.defaultValue ?? false,
+    };
+  },
 
-  date: <const R extends boolean = false>(
-    options: BaseFieldOptions & { readonly required?: R; readonly defaultValue?: string },
-  ): FieldDefinition<string, "date"> & { readonly required: R } => ({
-    kind: "date",
-    label: options.label,
-    description: options.description,
-    placeholder: options.placeholder,
-    required: (options.required ?? false) as R,
-    defaultValue: options.defaultValue,
-  }),
+  date<const R extends boolean = false>(
+    options: BaseFieldOptions & {
+      readonly required?: R;
+      readonly defaultValue?: string;
+    },
+  ): FieldDefinition<string, "date", R> {
+    return {
+      kind: "date",
+      label: options.label,
+      description: options.description,
+      placeholder: options.placeholder,
+      required: options.required,
+      defaultValue: options.defaultValue,
+    };
+  },
 
-  select: <const O extends readonly SelectOption<string>[], const R extends boolean = false>(
+  select<const O extends ReadonlyArray<SelectOption>, const R extends boolean = false>(
     options: BaseFieldOptions & {
       readonly required?: R;
       readonly options: O;
       readonly defaultValue?: O[number]["value"];
     },
-  ): FieldDefinition<O[number]["value"], "select"> & { readonly required: R } => ({
-    kind: "select",
-    label: options.label,
-    description: options.description,
-    placeholder: options.placeholder,
-    required: (options.required ?? false) as R,
-    defaultValue: options.defaultValue,
-    meta: { options: options.options },
-  }),
+  ): FieldDefinition<O[number]["value"], "select", R> {
+    return {
+      kind: "select",
+      label: options.label,
+      description: options.description,
+      placeholder: options.placeholder,
+      required: options.required,
+      defaultValue: options.defaultValue,
+      meta: { options: options.options },
+    };
+  },
 
-  media: <const R extends boolean = false>(
-    options: BaseFieldOptions & { readonly required?: R; readonly accept?: string },
-  ): FieldDefinition<MediaReference | null, "media"> & { readonly required: R } => ({
-    kind: "media",
-    label: options.label,
-    description: options.description,
-    required: (options.required ?? false) as R,
-    defaultValue: null,
-    meta: { accept: options.accept ?? "image/*" },
-  }),
+  media<const R extends boolean = false>(
+    options: BaseFieldOptions & {
+      readonly required?: R;
+      readonly accept?: string;
+    },
+  ): FieldDefinition<MediaReference | null, "media", R> {
+    return {
+      kind: "media",
+      label: options.label,
+      description: options.description,
+      required: options.required,
+      defaultValue: null,
+      meta: { accept: options.accept ?? "image/*" },
+    };
+  },
 
-  relation: <const R extends boolean = false>(
-    options: BaseFieldOptions & { readonly required?: R; readonly collection: string },
-  ): FieldDefinition<string | null, "relation"> & { readonly required: R } => ({
-    kind: "relation",
-    label: options.label,
-    description: options.description,
-    required: (options.required ?? false) as R,
-    defaultValue: null,
-    meta: { collection: options.collection },
-  }),
+  relation<const R extends boolean = false>(
+    options: BaseFieldOptions & {
+      readonly required?: R;
+      readonly collection: string;
+    },
+  ): FieldDefinition<string | null, "relation", R> {
+    return {
+      kind: "relation",
+      label: options.label,
+      description: options.description,
+      required: options.required,
+      defaultValue: null,
+      meta: { collection: options.collection },
+    };
+  },
 
-  tags: (
-    options: BaseFieldOptions & { readonly defaultValue?: readonly string[] },
-  ): FieldDefinition<readonly string[], "tags"> & { readonly required: false } => ({
-    kind: "tags",
-    label: options.label,
-    description: options.description,
-    placeholder: options.placeholder ?? "design, editorial, launch",
-    required: false,
-    defaultValue: options.defaultValue ?? [],
-  }),
+  tags(
+    options: BaseFieldOptions & { readonly defaultValue?: ReadonlyArray<string> },
+  ): FieldDefinition<ReadonlyArray<string>, "tags", false> {
+    return {
+      kind: "tags",
+      label: options.label,
+      description: options.description,
+      placeholder: options.placeholder ?? "design, editorial, launch",
+      required: false,
+      defaultValue: options.defaultValue ?? [],
+    };
+  },
 
-  json: <const R extends boolean = false>(
-    options: BaseFieldOptions & { readonly required?: R; readonly defaultValue?: Record<string, unknown> },
-  ): FieldDefinition<Record<string, unknown>, "json"> & { readonly required: R } => ({
-    kind: "json",
-    label: options.label,
-    description: options.description,
-    required: (options.required ?? false) as R,
-    defaultValue: options.defaultValue,
-  }),
+  json<const R extends boolean = false>(
+    options: BaseFieldOptions & {
+      readonly required?: R;
+      readonly defaultValue?: JsonObject;
+    },
+  ): FieldDefinition<JsonObject, "json", R> {
+    return {
+      kind: "json",
+      label: options.label,
+      description: options.description,
+      required: options.required,
+      defaultValue: options.defaultValue,
+    };
+  },
 };
 
 export const MediaReferenceSchema = Schema.Struct({
@@ -211,6 +296,36 @@ export const MediaReferenceSchema = Schema.Struct({
   mimeType: Schema.optional(Schema.String),
 });
 
+export function isMediaReference(value: unknown): value is MediaReference {
+  const decoded = Schema.decodeUnknownOption(MediaReferenceSchema)(value);
+  return decoded._tag === "Some";
+}
+
+function isJsonValue(value: unknown): value is JsonValue {
+  if (
+    value === null ||
+    typeof value === "string" ||
+    typeof value === "number" ||
+    typeof value === "boolean"
+  ) {
+    return true;
+  }
+  if (Array.isArray(value)) {
+    return value.every(isJsonValue);
+  }
+  if (Predicate.isObject(value)) {
+    return Object.values(value).every(isJsonValue);
+  }
+  return false;
+}
+
+export function isJsonObject(value: unknown): value is JsonObject {
+  if (!Predicate.isObject(value) || Array.isArray(value)) {
+    return false;
+  }
+  return Object.values(value).every(isJsonValue);
+}
+
 export interface SerializedField {
   readonly name: string;
   readonly kind: FieldKind;
@@ -218,18 +333,18 @@ export interface SerializedField {
   readonly description?: string;
   readonly placeholder?: string;
   readonly required: boolean;
-  readonly defaultValue?: unknown;
-  readonly meta?: Record<string, unknown>;
+  readonly defaultValue?: FieldValue;
+  readonly meta?: FieldMeta;
 }
 
-export function serializeFields(fields: FieldMap): SerializedField[] {
+export function serializeFields(fields: FieldMap): Array<SerializedField> {
   return Object.entries(fields).map(([name, field]) => ({
     name,
     kind: field.kind,
     label: field.label,
     description: field.description,
     placeholder: field.placeholder,
-    required: field.required,
+    required: field.required === true || (field.kind === "slug" && field.required !== false),
     defaultValue: field.defaultValue,
     meta: field.meta,
   }));
@@ -237,21 +352,24 @@ export function serializeFields(fields: FieldMap): SerializedField[] {
 
 export function validateFieldData(
   fields: FieldMap,
-  input: Record<string, unknown>,
+  input: object,
   options?: { readonly partial?: boolean },
-): { readonly ok: true; readonly data: Record<string, unknown> } | { readonly ok: false; readonly errors: Record<string, string> } {
+):
+  | { readonly ok: true; readonly data: EntryData }
+  | { readonly ok: false; readonly errors: Record<string, string> } {
   const errors: Record<string, string> = {};
-  const data: Record<string, unknown> = {};
+  const data: EntryData = {};
+  const values = new Map<string, unknown>(Object.entries(input));
 
   for (const [name, field] of Object.entries(fields)) {
-    const raw = input[name];
+    const raw = values.get(name);
     const isEmpty =
-      raw === undefined ||
-      raw === null ||
-      (typeof raw === "string" && raw.trim() === "");
+      raw === undefined || raw === null || (typeof raw === "string" && raw.trim() === "");
+    const isRequired =
+      field.required === true || (field.kind === "slug" && field.required !== false);
 
     if (isEmpty) {
-      if (field.required && !options?.partial) {
+      if (isRequired && !options?.partial) {
         errors[name] = `${field.label} is required`;
       } else if (field.defaultValue !== undefined) {
         data[name] = field.defaultValue;
@@ -270,8 +388,8 @@ export function validateFieldData(
         if (typeof raw !== "string") {
           errors[name] = `${field.label} must be text`;
         } else {
-          const maxLen = typeof field.meta?.maxLength === "number" ? field.meta.maxLength : undefined;
-          if (maxLen && raw.length > maxLen) {
+          const maxLen = field.meta?.maxLength;
+          if (maxLen !== undefined && raw.length > maxLen) {
             errors[name] = `${field.label} must be at most ${maxLen} characters`;
           } else {
             data[name] = raw;
@@ -293,7 +411,7 @@ export function validateFieldData(
         break;
       }
       case "select": {
-        const opts = (field.meta?.options as readonly SelectOption[] | undefined) ?? [];
+        const opts = field.meta?.options ?? [];
         if (typeof raw !== "string" || (opts.length > 0 && !opts.some((o) => o.value === raw))) {
           errors[name] = `${field.label} must be one of the available options`;
         } else {
@@ -332,11 +450,16 @@ export function validateFieldData(
         break;
       }
       case "json": {
-        if (typeof raw === "object" && raw !== null) {
+        if (isJsonObject(raw)) {
           data[name] = raw;
         } else if (typeof raw === "string") {
           try {
-            data[name] = JSON.parse(raw);
+            const parsed: unknown = JSON.parse(raw);
+            if (isJsonObject(parsed)) {
+              data[name] = parsed;
+            } else {
+              errors[name] = `${field.label} must be a JSON object`;
+            }
           } catch {
             errors[name] = `${field.label} must be valid JSON`;
           }
@@ -358,7 +481,7 @@ export function slugify(input: string): string {
   return input
     .toLowerCase()
     .trim()
-    .replace(/['"]/g, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
+    .replaceAll(/['"]/g, "")
+    .replaceAll(/[^a-z0-9]+/g, "-")
+    .replaceAll(/^-+|-+$/g, "");
 }

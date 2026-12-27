@@ -47,6 +47,7 @@ pnpm dev
 ```
 
 `alchemy dev` boots the entire Single Stack locally with `workerd`:
+
 - Emulated **Cloudflare D1** (automatically migrated from `packages/db/migrations`)
 - Emulated **Cloudflare R2** bucket & **Cloudflare Images** transforms (via Sharp)
 - Local **Cloudflare Email** simulator — 6-digit OTP sign-in codes are written to `.alchemy/local/email` and printed directly in your terminal so you can sign in right away.
@@ -79,6 +80,7 @@ Loom Studio automatically renders forms, validation, and draft/publish workflows
 
 ```ts
 import { createLoomClient } from "@loom/client";
+
 import type { AppLoomConfig } from "@loom/schema";
 
 const loom = createLoomClient<AppLoomConfig>({
@@ -113,11 +115,11 @@ const settings = await loom.global("site-settings").get();
 
 ## Scripts
 
-| Command | Description |
-| --- | --- |
-| `pnpm dev` | Run the full Alchemy single stack locally |
-| `pnpm build` | Build all apps via Turborepo |
-| `pnpm typecheck` | Typecheck every workspace package and app |
+| Command            | Description                                                      |
+| ------------------ | ---------------------------------------------------------------- |
+| `pnpm dev`         | Run the full Alchemy single stack locally                        |
+| `pnpm build`       | Build all apps via Turborepo                                     |
+| `pnpm typecheck`   | Typecheck every workspace package and app                        |
 | `pnpm db:generate` | Generate a new Drizzle SQL migration in `packages/db/migrations` |
-| `pnpm plan` | Preview Cloudflare infrastructure changes |
-| `pnpm deploy` | Provision and deploy the full stack to Cloudflare |
+| `pnpm plan`        | Preview Cloudflare infrastructure changes                        |
+| `pnpm deploy`      | Provision and deploy the full stack to Cloudflare                |

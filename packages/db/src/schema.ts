@@ -1,5 +1,7 @@
 import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
+import type { EntryData } from "@loom/schema";
+
 // ============================================================================
 // Better Auth Tables (SQLite / Cloudflare D1)
 // ============================================================================
@@ -81,7 +83,7 @@ export const entries = sqliteTable(
     status: text("status", { enum: ["draft", "published", "archived"] })
       .notNull()
       .default("draft"),
-    data: text("data", { mode: "json" }).$type<Record<string, unknown>>().notNull(),
+    data: text("data", { mode: "json" }).$type<EntryData>().notNull(),
     publishedAt: text("published_at"),
     createdBy: text("created_by"),
     updatedBy: text("updated_by"),
@@ -105,7 +107,7 @@ export const entryRevisions = sqliteTable(
     title: text("title").notNull(),
     slug: text("slug").notNull(),
     status: text("status", { enum: ["draft", "published", "archived"] }).notNull(),
-    data: text("data", { mode: "json" }).$type<Record<string, unknown>>().notNull(),
+    data: text("data", { mode: "json" }).$type<EntryData>().notNull(),
     createdBy: text("created_by"),
     createdAt: text("created_at").notNull(),
   },
@@ -114,7 +116,7 @@ export const entryRevisions = sqliteTable(
 
 export const globals = sqliteTable("globals", {
   slug: text("slug").primaryKey(),
-  data: text("data", { mode: "json" }).$type<Record<string, unknown>>().notNull(),
+  data: text("data", { mode: "json" }).$type<EntryData>().notNull(),
   updatedBy: text("updated_by"),
   updatedAt: text("updated_at").notNull(),
 });
@@ -146,7 +148,7 @@ export const apiKeys = sqliteTable(
     name: text("name").notNull(),
     keyPrefix: text("key_prefix").notNull(),
     keyHash: text("key_hash").notNull().unique(),
-    scopes: text("scopes", { mode: "json" }).$type<string[]>().notNull(),
+    scopes: text("scopes", { mode: "json" }).$type<Array<string>>().notNull(),
     lastUsedAt: text("last_used_at"),
     expiresAt: text("expires_at"),
     createdBy: text("created_by"),

@@ -1,8 +1,10 @@
-import type { MediaAsset, MediaReference } from "@loom/schema";
-import { Button, Input, ModalDialog, loomToast } from "@loom/ui";
+import { Button, Input, MediaGridSkeleton, ModalDialog, loomToast } from "@loom/ui";
 import { ImageIcon, SearchIcon, UploadCloudIcon } from "lucide-react";
-import * as React from "react";
+import { useEffect, useRef, useState } from "react";
+
 import { resolveMediaUrl, studioApi } from "../lib/api.ts";
+
+import type { MediaAsset, MediaReference } from "@loom/schema";
 
 export function MediaPickerModal({
   open,
@@ -13,29 +15,39 @@ export function MediaPickerModal({
   readonly onOpenChange: (open: boolean) => void;
   readonly onSelect: (asset: MediaReference) => void;
 }) {
-  const [assets, setAssets] = React.useState<MediaAsset[]>([]);
-  const [search, setSearch] = React.useState("");
-  const [loading, setLoading] = React.useState(false);
-  const [uploading, setUploading] = React.useState(false);
-  const fileInputRef = React.useRef<HTMLInputElement>(null);
+  const [assets, setAssets] = useState<Array<MediaAsset>>([]);
+  const [search, setSearch] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const loadAssets = React.useCallback(async (query?: string) => {
-    setLoading(true);
-    try {
-      const res = await studioApi.listMedia(query);
-      setAssets(res.assets);
-    } catch {
-      // handled silently
-    } finally {
-      setLoading(false);
+  useEffect(() => {
+    if (!open) {
+      return;
     }
-  }, []);
-
-  React.useEffect(() => {
-    if (open) {
-      void loadAssets(search);
+    let cancelled = false;
+    async function fetchMedia() {
+      setLoading(true);
+      try {
+        const res = await studioApi.listMedia(search.trim() || undefined);
+        if (!cancelled) {
+          setAssets(res.assets);
+        }
+      } catch {
+        if (!cancelled) {
+          setAssets([]);
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
     }
-  }, [open, search, loadAssets]);
+    void fetchMedia();
+    return () => {
+      cancelled = true;
+    };
+  }, [open, search]);
 
   const handleUpload = async (file: File) => {
     setUploading(true);
@@ -51,9 +63,9 @@ export function MediaPickerModal({
         mimeType: res.asset.mimeType,
       });
       onOpenChange(false);
-    } catch (err) {
+    } catch (error) {
       loomToast("Upload failed", {
-        description: err instanceof Error ? err.message : "Could not upload file",
+        description: error instanceof Error ? error.message : "Could not upload file",
       });
     } finally {
       setUploading(false);
@@ -65,12 +77,12 @@ export function MediaPickerModal({
       open={open}
       onOpenChange={onOpenChange}
       title="Choose Media Asset"
-      description="Select an asset from Cloudflare R2 or upload a new image."
+      description="Select an asset from Cloudflare R2 or drop a new image to upload."
       className="w-[min(94vw,46rem)]"
     >
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
         <div className="relative flex-1">
-          <SearchIcon className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-ink-400" />
+          <SearchIcon className="text-ink-400 pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2" />
           <Input
             placeholder="Search by filename or alt text…"
             className="pl-9"
@@ -85,27 +97,25 @@ export function MediaPickerModal({
           className="hidden"
           onChange={(e) => {
             const file = e.target.files?.[0];
-            if (file) void handleUpload(file);
+            if (file) {
+              void handleUpload(file);
+            }
             e.target.value = "";
           }}
         />
-        <Button
-          variant="solid"
-          disabled={uploading}
-          onClick={() => fileInputRef.current?.click()}
-        >
+        <Button variant="solid" disabled={uploading} onClick={() => fileInputRef.current?.click()}>
           <UploadCloudIcon className="h-4 w-4" aria-hidden="true" />
           {uploading ? "Uploading…" : "Upload New"}
         </Button>
       </div>
 
       {loading ? (
-        <div className="py-12 text-center text-sm text-ink-500">Loading media library…</div>
+        <MediaGridSkeleton count={6} />
       ) : assets.length === 0 ? (
-        <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-linen-300 bg-linen-50 py-12 text-center">
-          <ImageIcon className="mb-2 h-8 w-8 text-ink-400" />
-          <p className="text-sm font-medium text-ink-700">No media assets yet</p>
-          <p className="mt-1 text-xs text-ink-500">Upload an image above to store it in R2.</p>
+        <div className="border-linen-300 bg-linen-50 flex flex-col items-center justify-center rounded-xl border border-dashed py-12 text-center">
+          <ImageIcon className="text-ink-400 mb-2 h-8 w-8" />
+          <p className="text-ink-700 text-sm font-medium">No media assets yet</p>
+          <p className="text-ink-500 mt-1 text-xs">Upload an image above to store it in R2.</p>
         </div>
       ) : (
         <div className="grid max-h-96 grid-cols-2 gap-3 overflow-y-auto pr-1 sm:grid-cols-3">
@@ -124,9 +134,9 @@ export function MediaPickerModal({
                 });
                 onOpenChange(false);
               }}
-              className="group overflow-hidden rounded-xl border border-linen-200 bg-linen-50 text-left transition-all hover:border-indigo-500 hover:shadow-sm cursor-pointer"
+              className="group border-linen-200 bg-linen-50 cursor-pointer overflow-hidden rounded-xl border text-left transition-all hover:border-indigo-500 hover:shadow-sm"
             >
-              <div className="aspect-4/3 overflow-hidden bg-linen-200">
+              <div className="bg-linen-200 aspect-4/3 overflow-hidden">
                 {asset.mimeType.startsWith("image/") ? (
                   <img
                     src={resolveMediaUrl(asset.url, { width: 400, fit: "cover", format: "auto" })}
@@ -134,15 +144,15 @@ export function MediaPickerModal({
                     className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                   />
                 ) : (
-                  <div className="flex h-full items-center justify-center text-xs font-mono text-ink-500">
+                  <div className="text-ink-500 flex h-full items-center justify-center font-mono text-xs">
                     {asset.mimeType}
                   </div>
                 )}
               </div>
               <div className="p-2.5">
-                <p className="truncate text-xs font-medium text-ink-900">{asset.filename}</p>
+                <p className="text-ink-900 truncate text-xs font-medium">{asset.filename}</p>
                 {asset.width && asset.height ? (
-                  <p className="text-[11px] text-ink-500">
+                  <p className="text-ink-500 text-[11px]">
                     {asset.width} × {asset.height}
                   </p>
                 ) : null}

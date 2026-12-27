@@ -1,6 +1,6 @@
-import type { EntryStatus } from "@loom/schema";
 import { Effect, Layer } from "effect";
 import { HttpRouter } from "effect/http";
+
 import { ValidationError } from "../../errors.ts";
 import { ApiKeyService } from "../../services/api-keys.ts";
 import { AuthService } from "../../services/auth.ts";
@@ -13,9 +13,14 @@ import {
   getWebHeaders,
   getWebRequest,
   json,
-  readJsonBody,
+  readJsonObject,
+  readOptionalObject,
+  readOptionalString,
+  readOptionalStringArray,
   withErrorBoundary,
 } from "../helpers.ts";
+
+import type { EntryStatus } from "@loom/schema";
 
 const requireAdmin = Effect.fn("admin.requireAdmin")(function* () {
   const auth = yield* AuthService;
@@ -23,8 +28,18 @@ const requireAdmin = Effect.fn("admin.requireAdmin")(function* () {
   return yield* auth.requireUser(headers);
 });
 
+function parseStatus(value: string | undefined): EntryStatus | undefined {
+  if (value === "draft" || value === "published" || value === "archived") {
+    return value;
+  }
+  return undefined;
+}
+
+function isUploadedFile(value: unknown): value is Blob & { readonly name?: string } {
+  return typeof value === "object" && value !== null && "arrayBuffer" in value;
+}
+
 export const AdminRoutes = Layer.mergeAll(
-  // Workspace dashboard overview
   HttpRouter.add(
     "GET",
     "/api/admin/stats",
@@ -40,7 +55,6 @@ export const AdminRoutes = Layer.mergeAll(
     ),
   ),
 
-  // Seed starter content on demand (idempotent)
   HttpRouter.add(
     "POST",
     "/api/admin/seed",
@@ -54,7 +68,6 @@ export const AdminRoutes = Layer.mergeAll(
     ),
   ),
 
-  // List entries in a collection
   HttpRouter.add(
     "GET",
     "/api/admin/collections/:collection/entries",
@@ -63,11 +76,7 @@ export const AdminRoutes = Layer.mergeAll(
         yield* requireAdmin();
         const collection = yield* getRouteParam("collection");
         const params = yield* getSearchParams();
-        const statusParam = params.get("status");
-        const status =
-          statusParam === "draft" || statusParam === "published" || statusParam === "archived"
-            ? (statusParam as EntryStatus)
-            : undefined;
+        const status = parseStatus(params.get("status") ?? undefined);
         const search = params.get("search") ?? undefined;
         const limit = params.get("limit") ? Number(params.get("limit")) : undefined;
         const offset = params.get("offset") ? Number(params.get("offset")) : undefined;
@@ -85,7 +94,6 @@ export const AdminRoutes = Layer.mergeAll(
     ),
   ),
 
-  // Create entry in a collection
   HttpRouter.add(
     "POST",
     "/api/admin/collections/:collection/entries",
@@ -93,20 +101,15 @@ export const AdminRoutes = Layer.mergeAll(
       Effect.gen(function* () {
         const user = yield* requireAdmin();
         const collection = yield* getRouteParam("collection");
-        const body = yield* readJsonBody<{
-          title?: string;
-          slug?: string;
-          status?: EntryStatus;
-          data?: Record<string, unknown>;
-        }>();
+        const body = yield* readJsonObject();
 
         const content = yield* ContentService;
         const entry = yield* content.createEntry({
           collection,
-          title: body.title,
-          slug: body.slug,
-          status: body.status,
-          data: body.data ?? {},
+          title: readOptionalString(body, "title"),
+          slug: readOptionalString(body, "slug"),
+          status: parseStatus(readOptionalString(body, "status")),
+          data: readOptionalObject(body, "data") ?? {},
           actorId: user.id,
         });
         return json({ entry }, 201);
@@ -114,7 +117,6 @@ export const AdminRoutes = Layer.mergeAll(
     ),
   ),
 
-  // Get single entry by ID
   HttpRouter.add(
     "GET",
     "/api/admin/entries/:id",
@@ -129,7 +131,6 @@ export const AdminRoutes = Layer.mergeAll(
     ),
   ),
 
-  // Update entry by ID
   HttpRouter.add(
     "PATCH",
     "/api/admin/entries/:id",
@@ -137,18 +138,13 @@ export const AdminRoutes = Layer.mergeAll(
       Effect.gen(function* () {
         const user = yield* requireAdmin();
         const id = yield* getRouteParam("id");
-        const body = yield* readJsonBody<{
-          title?: string;
-          slug?: string;
-          status?: EntryStatus;
-          data?: Record<string, unknown>;
-        }>();
+        const body = yield* readJsonObject();
         const content = yield* ContentService;
         const entry = yield* content.updateEntry(id, {
-          title: body.title,
-          slug: body.slug,
-          status: body.status,
-          data: body.data,
+          title: readOptionalString(body, "title"),
+          slug: readOptionalString(body, "slug"),
+          status: parseStatus(readOptionalString(body, "status")),
+          data: readOptionalObject(body, "data"),
           actorId: user.id,
         });
         return json({ entry });
@@ -156,7 +152,6 @@ export const AdminRoutes = Layer.mergeAll(
     ),
   ),
 
-  // Delete entry
   HttpRouter.add(
     "DELETE",
     "/api/admin/entries/:id",
@@ -171,7 +166,6 @@ export const AdminRoutes = Layer.mergeAll(
     ),
   ),
 
-  // List entry revisions
   HttpRouter.add(
     "GET",
     "/api/admin/entries/:id/revisions",
@@ -186,7 +180,6 @@ export const AdminRoutes = Layer.mergeAll(
     ),
   ),
 
-  // Restore entry revision
   HttpRouter.add(
     "POST",
     "/api/admin/entries/:id/revisions/:revisionId/restore",
@@ -202,7 +195,6 @@ export const AdminRoutes = Layer.mergeAll(
     ),
   ),
 
-  // Get global document
   HttpRouter.add(
     "GET",
     "/api/admin/globals/:slug",
@@ -217,7 +209,6 @@ export const AdminRoutes = Layer.mergeAll(
     ),
   ),
 
-  // Update global document
   HttpRouter.add(
     "PUT",
     "/api/admin/globals/:slug",
@@ -225,15 +216,18 @@ export const AdminRoutes = Layer.mergeAll(
       Effect.gen(function* () {
         const user = yield* requireAdmin();
         const slug = yield* getRouteParam("slug");
-        const body = yield* readJsonBody<{ data?: Record<string, unknown> }>();
+        const body = yield* readJsonObject();
         const content = yield* ContentService;
-        const global = yield* content.upsertGlobal(slug, body.data ?? body, user.id);
+        const global = yield* content.upsertGlobal(
+          slug,
+          readOptionalObject(body, "data") ?? body,
+          user.id,
+        );
         return json({ global });
       }),
     ),
   ),
 
-  // List media assets
   HttpRouter.add(
     "GET",
     "/api/admin/media",
@@ -252,7 +246,6 @@ export const AdminRoutes = Layer.mergeAll(
     ),
   ),
 
-  // Upload media asset (multipart/form-data)
   HttpRouter.add(
     "POST",
     "/api/admin/media",
@@ -269,28 +262,23 @@ export const AdminRoutes = Layer.mergeAll(
         });
 
         const fileEntry = formData.get("file");
-        if (!fileEntry || typeof fileEntry === "string") {
+        if (!isUploadedFile(fileEntry)) {
           return yield* new ValidationError({
             message: "Missing file upload in 'file' field.",
           });
         }
 
-        const alt = typeof formData.get("alt") === "string" ? (formData.get("alt") as string) : "";
-        const folder =
-          typeof formData.get("folder") === "string"
-            ? (formData.get("folder") as string)
-            : "library";
+        const altEntry = formData.get("alt");
+        const folderEntry = formData.get("folder");
+        const alt = typeof altEntry === "string" ? altEntry : "";
+        const folder = typeof folderEntry === "string" ? folderEntry : "library";
 
-        const fileObj = fileEntry as unknown as {
-          name?: string;
-          type?: string;
-          arrayBuffer: () => Promise<ArrayBuffer>;
-        };
-        const buffer = yield* Effect.promise(() => fileObj.arrayBuffer());
+        const buffer = yield* Effect.promise(() => fileEntry.arrayBuffer());
         const mediaService = yield* MediaService;
         const asset = yield* mediaService.upload({
-          filename: fileObj.name || "upload",
-          mimeType: fileObj.type || "application/octet-stream",
+          filename:
+            typeof fileEntry.name === "string" && fileEntry.name ? fileEntry.name : "upload",
+          mimeType: fileEntry.type || "application/octet-stream",
           bytes: new Uint8Array(buffer),
           alt,
           folder,
@@ -301,7 +289,6 @@ export const AdminRoutes = Layer.mergeAll(
     ),
   ),
 
-  // Update media metadata
   HttpRouter.add(
     "PATCH",
     "/api/admin/media/:id",
@@ -309,18 +296,17 @@ export const AdminRoutes = Layer.mergeAll(
       Effect.gen(function* () {
         yield* requireAdmin();
         const id = yield* getRouteParam("id");
-        const body = yield* readJsonBody<{ alt?: string; folder?: string }>();
+        const body = yield* readJsonObject();
         const mediaService = yield* MediaService;
         const asset = yield* mediaService.update(id, {
-          alt: body.alt,
-          folder: body.folder,
+          alt: readOptionalString(body, "alt"),
+          folder: readOptionalString(body, "folder"),
         });
         return json({ asset });
       }),
     ),
   ),
 
-  // Delete media asset
   HttpRouter.add(
     "DELETE",
     "/api/admin/media/:id",
@@ -335,7 +321,6 @@ export const AdminRoutes = Layer.mergeAll(
     ),
   ),
 
-  // List API keys
   HttpRouter.add(
     "GET",
     "/api/admin/api-keys",
@@ -349,18 +334,17 @@ export const AdminRoutes = Layer.mergeAll(
     ),
   ),
 
-  // Create API key
   HttpRouter.add(
     "POST",
     "/api/admin/api-keys",
     withErrorBoundary(
       Effect.gen(function* () {
         const user = yield* requireAdmin();
-        const body = yield* readJsonBody<{ name?: string; scopes?: string[] }>();
+        const body = yield* readJsonObject();
         const apiKeyService = yield* ApiKeyService;
         const created = yield* apiKeyService.create({
-          name: body.name ?? "",
-          scopes: body.scopes,
+          name: readOptionalString(body, "name") ?? "",
+          scopes: readOptionalStringArray(body, "scopes"),
           actorId: user.id,
         });
         return json(created, 201);
@@ -368,7 +352,6 @@ export const AdminRoutes = Layer.mergeAll(
     ),
   ),
 
-  // Revoke API key
   HttpRouter.add(
     "DELETE",
     "/api/admin/api-keys/:id",

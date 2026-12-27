@@ -1,5 +1,6 @@
-import type { FieldMap, InferFields, SerializedField } from "./fields.ts";
 import { serializeFields } from "./fields.ts";
+
+import type { EntryData, FieldMap, InferFields, SerializedField } from "./fields.ts";
 
 export type EntryStatus = "draft" | "published" | "archived";
 
@@ -12,8 +13,8 @@ export interface CollectionDefinition<
   readonly singularLabel: string;
   readonly description?: string;
   readonly icon?: string;
-  readonly titleField: keyof TFields & string;
-  readonly slugField?: keyof TFields & string;
+  readonly titleField: string;
+  readonly slugField?: string;
   readonly fields: TFields;
 }
 
@@ -29,13 +30,11 @@ export interface GlobalDefinition<
 }
 
 export interface LoomConfig<
-  TCollections extends Record<string, CollectionDefinition<any, any>> = Record<
-    string,
-    CollectionDefinition<any, any>
+  TCollections extends Readonly<Record<string, CollectionDefinition>> = Readonly<
+    Record<string, CollectionDefinition>
   >,
-  TGlobals extends Record<string, GlobalDefinition<any, any>> = Record<
-    string,
-    GlobalDefinition<any, any>
+  TGlobals extends Readonly<Record<string, GlobalDefinition>> = Readonly<
+    Record<string, GlobalDefinition>
   >,
 > {
   readonly name: string;
@@ -44,34 +43,35 @@ export interface LoomConfig<
   readonly globals: TGlobals;
 }
 
-export function defineCollection<
-  const TSlug extends string,
-  const TFields extends FieldMap,
->(definition: CollectionDefinition<TSlug, TFields>): CollectionDefinition<TSlug, TFields> {
+export function defineCollection<const TSlug extends string, const TFields extends FieldMap>(
+  definition: Omit<CollectionDefinition<TSlug, TFields>, "titleField" | "slugField"> & {
+    readonly titleField: keyof TFields & string;
+    readonly slugField?: keyof TFields & string;
+  },
+): CollectionDefinition<TSlug, TFields> {
   return definition;
 }
 
-export function defineGlobal<
-  const TSlug extends string,
-  const TFields extends FieldMap,
->(definition: GlobalDefinition<TSlug, TFields>): GlobalDefinition<TSlug, TFields> {
+export function defineGlobal<const TSlug extends string, const TFields extends FieldMap>(
+  definition: GlobalDefinition<TSlug, TFields>,
+): GlobalDefinition<TSlug, TFields> {
   return definition;
 }
 
 export function defineLoomConfig<
-  const TCollections extends Record<string, CollectionDefinition<any, any>>,
-  const TGlobals extends Record<string, GlobalDefinition<any, any>>,
+  const TCollections extends Readonly<Record<string, CollectionDefinition>>,
+  const TGlobals extends Readonly<Record<string, GlobalDefinition>>,
 >(config: LoomConfig<TCollections, TGlobals>): LoomConfig<TCollections, TGlobals> {
   return config;
 }
 
 export type InferCollectionData<C> =
-  C extends CollectionDefinition<any, infer F> ? InferFields<F> : never;
+  C extends CollectionDefinition<string, infer F> ? InferFields<F> : never;
 
 export type InferGlobalData<G> =
-  G extends GlobalDefinition<any, infer F> ? InferFields<F> : never;
+  G extends GlobalDefinition<string, infer F> ? InferFields<F> : never;
 
-export interface CollectionEntry<TData = Record<string, unknown>> {
+export interface CollectionEntry<TData = EntryData> {
   readonly id: string;
   readonly collection: string;
   readonly slug: string;
@@ -85,7 +85,7 @@ export interface CollectionEntry<TData = Record<string, unknown>> {
   readonly updatedAt: string;
 }
 
-export interface EntryRevision<TData = Record<string, unknown>> {
+export interface EntryRevision<TData = EntryData> {
   readonly id: string;
   readonly entryId: string;
   readonly version: number;
@@ -97,7 +97,7 @@ export interface EntryRevision<TData = Record<string, unknown>> {
   readonly createdAt: string;
 }
 
-export interface GlobalRecord<TData = Record<string, unknown>> {
+export interface GlobalRecord<TData = EntryData> {
   readonly slug: string;
   readonly data: TData;
   readonly updatedBy: string | null;
@@ -125,7 +125,7 @@ export interface ApiKeySummary {
   readonly id: string;
   readonly name: string;
   readonly keyPrefix: string;
-  readonly scopes: readonly string[];
+  readonly scopes: ReadonlyArray<string>;
   readonly lastUsedAt: string | null;
   readonly expiresAt: string | null;
   readonly createdAt: string;
@@ -140,7 +140,7 @@ export interface SerializedCollection {
   readonly icon?: string;
   readonly titleField: string;
   readonly slugField?: string;
-  readonly fields: SerializedField[];
+  readonly fields: Array<SerializedField>;
 }
 
 export interface SerializedGlobal {
@@ -148,14 +148,14 @@ export interface SerializedGlobal {
   readonly label: string;
   readonly description?: string;
   readonly icon?: string;
-  readonly fields: SerializedField[];
+  readonly fields: Array<SerializedField>;
 }
 
 export interface SerializedLoomConfig {
   readonly name: string;
   readonly description?: string;
-  readonly collections: SerializedCollection[];
-  readonly globals: SerializedGlobal[];
+  readonly collections: Array<SerializedCollection>;
+  readonly globals: Array<SerializedGlobal>;
 }
 
 export function serializeLoomConfig(config: LoomConfig): SerializedLoomConfig {

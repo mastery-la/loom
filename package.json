@@ -3,10 +3,6 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@10.11.0",
-  "engines": {
-    "node": ">=22.12.0"
-  },
   "scripts": {
     "dev": "alchemy dev",
     "dev:turbo": "turbo run dev",
@@ -14,7 +10,12 @@
     "deploy": "alchemy deploy",
     "destroy": "alchemy destroy",
     "build": "turbo run build",
-    "typecheck": "turbo run typecheck",
+    "typecheck": "turbo run typecheck && tsc --noEmit -p tsconfig.json",
+    "lint": "oxlint .",
+    "lint:fix": "oxlint --fix .",
+    "fmt": "oxfmt .",
+    "fmt:check": "oxfmt --check .",
+    "check": "pnpm fmt:check && pnpm lint && pnpm typecheck",
     "clean": "turbo run clean",
     "db:generate": "pnpm --filter @loom/db db:generate"
   },
@@ -26,14 +27,22 @@
     "effect": "~4.2.2"
   },
   "devDependencies": {
+    "@cloudflare/oxlint-config": "^0.4.0",
     "@cloudflare/workers-types": "^5.0.0",
     "@types/node": "^22.15.0",
+    "oxfmt": "^0.84.0",
+    "oxlint": "^1.99.0",
+    "tsrs": "^7.1.0",
     "turbo": "^2.11.17",
     "typescript": "^5.9.3",
     "vite": "^8.4.6",
     "wrangler": "^4.177.0",
     "ws": "^8.21.0"
   },
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "packageManager": "pnpm@10.11.0",
   "pnpm": {
     "onlyBuiltDependencies": [
       "esbuild",

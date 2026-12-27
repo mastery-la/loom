@@ -1,28 +1,30 @@
-import {
-  loomConfig,
-  type CollectionDefinition,
-  type CollectionEntry,
-  type EntryStatus,
-} from "@loom/schema";
+import { getCollectionDefinition } from "@loom/schema";
 import {
   Button,
   Card,
   EmptyState,
   Input,
+  ListRowSkeleton,
   PageHeader,
   StatusBadge,
   cn,
 } from "@loom/ui";
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { FileTextIcon, PlusIcon, SearchIcon } from "lucide-react";
-import * as React from "react";
+import { ChevronRightIcon, FileTextIcon, PlusIcon, SearchIcon } from "lucide-react";
+import { useEffect, useState } from "react";
+
 import { studioApi } from "../lib/api.ts";
+
+import type { CollectionEntry, EntryStatus } from "@loom/schema";
 
 export const Route = createFileRoute("/collections/$collection/")({
   component: CollectionListPage,
 });
 
-const STATUS_FILTERS: ReadonlyArray<{ label: string; value: EntryStatus | "all" }> = [
+const STATUS_FILTERS: ReadonlyArray<{
+  readonly label: string;
+  readonly value: EntryStatus | "all";
+}> = [
   { label: "All", value: "all" },
   { label: "Published", value: "published" },
   { label: "Drafts", value: "draft" },
@@ -31,42 +33,48 @@ const STATUS_FILTERS: ReadonlyArray<{ label: string; value: EntryStatus | "all" 
 
 function CollectionListPage() {
   const { collection } = Route.useParams();
-  const def = (loomConfig.collections as unknown as Record<string, CollectionDefinition>)[
-    collection
-  ];
+  const def = getCollectionDefinition(collection);
 
-  const [entries, setEntries] = React.useState<CollectionEntry[]>([]);
-  const [total, setTotal] = React.useState(0);
-  const [status, setStatus] = React.useState<EntryStatus | "all">("all");
-  const [search, setSearch] = React.useState("");
-  const [loading, setLoading] = React.useState(true);
+  const [entries, setEntries] = useState<Array<CollectionEntry>>([]);
+  const [total, setTotal] = useState(0);
+  const [status, setStatus] = useState<EntryStatus | "all">("all");
+  const [search, setSearch] = useState("");
+  const [loading, setLoading] = useState(true);
 
-  const loadEntries = React.useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await studioApi.listEntries(collection, {
-        status: status === "all" ? undefined : status,
-        search: search.trim() || undefined,
-      });
-      setEntries(res.entries);
-      setTotal(res.total);
-    } catch {
-      setEntries([]);
-      setTotal(0);
-    } finally {
-      setLoading(false);
+  useEffect(() => {
+    let cancelled = false;
+    async function load() {
+      try {
+        const res = await studioApi.listEntries(collection, {
+          status: status === "all" ? undefined : status,
+          search: search.trim() || undefined,
+        });
+        if (!cancelled) {
+          setEntries(res.entries);
+          setTotal(res.total);
+        }
+      } catch {
+        if (!cancelled) {
+          setEntries([]);
+          setTotal(0);
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
     }
+    void load();
+    return () => {
+      cancelled = true;
+    };
   }, [collection, status, search]);
-
-  React.useEffect(() => {
-    void loadEntries();
-  }, [loadEntries]);
 
   if (!def) {
     return (
       <Card className="p-8 text-center">
-        <p className="font-serif text-xl text-ink-950">Unknown collection “{collection}”</p>
-        <p className="mt-2 text-sm text-ink-500">
+        <p className="text-ink-950 font-serif text-xl">Unknown collection “{collection}”</p>
+        <p className="text-ink-500 mt-2 text-sm">
           Add it in <code className="font-mono">packages/schema/src/loom.config.ts</code>.
         </p>
       </Card>
@@ -91,16 +99,19 @@ function CollectionListPage() {
 
       {/* Filter & Search Bar */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="inline-flex items-center gap-1 rounded-xl bg-linen-200/80 p-1">
+        <div className="bg-linen-200/80 inline-flex items-center gap-1 rounded-xl p-1">
           {STATUS_FILTERS.map((filter) => (
             <button
               key={filter.value}
               type="button"
-              onClick={() => setStatus(filter.value)}
+              onClick={() => {
+                setLoading(true);
+                setStatus(filter.value);
+              }}
               className={cn(
-                "rounded-lg px-3 py-1.5 text-xs font-medium transition-colors cursor-pointer",
+                "cursor-pointer rounded-lg px-3 py-1.5 text-xs font-medium transition-colors",
                 status === filter.value
-                  ? "bg-white text-ink-950 shadow-2xs"
+                  ? "text-ink-950 bg-white shadow-2xs"
                   : "text-ink-600 hover:text-ink-950",
               )}
             >
@@ -110,7 +121,7 @@ function CollectionListPage() {
         </div>
 
         <div className="relative w-full sm:w-72">
-          <SearchIcon className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-ink-400" />
+          <SearchIcon className="text-ink-400 pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2" />
           <Input
             placeholder={`Search ${def.label.toLowerCase()}…`}
             className="pl-9"
@@ -122,12 +133,18 @@ function CollectionListPage() {
 
       {/* Entries Table */}
       {loading ? (
-        <Card className="p-10 text-center text-sm text-ink-500">Loading {def.label}…</Card>
+        <Card className="overflow-hidden">
+          <ListRowSkeleton rows={5} />
+        </Card>
       ) : entries.length === 0 ? (
         <EmptyState
           icon={<FileTextIcon className="h-5 w-5" />}
-          title={`No ${def.label.toLowerCase()} yet`}
-          description={`Start by creating your first ${def.singularLabel.toLowerCase()}.`}
+          title={`No ${def.label.toLowerCase()} found`}
+          description={
+            search
+              ? `No entries matched “${search}”. Try clearing your search filter.`
+              : `Start by creating your first ${def.singularLabel.toLowerCase()}.`
+          }
           action={
             <Link to="/collections/$collection/new" params={{ collection: def.slug }}>
               <Button variant="solid">
@@ -139,21 +156,23 @@ function CollectionListPage() {
         />
       ) : (
         <Card className="overflow-hidden">
-          <div className="flex items-center justify-between border-b border-linen-200 bg-linen-50/80 px-5 py-2.5 text-[11px] font-semibold tracking-wider text-ink-500 uppercase">
+          <div className="border-linen-200 bg-linen-50/80 text-ink-500 flex items-center justify-between border-b px-5 py-2.5 text-[11px] font-semibold tracking-wider uppercase">
             <span>Title & Slug ({total})</span>
             <span>Status</span>
           </div>
-          <div className="divide-y divide-linen-200">
+          <div className="divide-linen-200 divide-y">
             {entries.map((entry) => (
               <Link
                 key={entry.id}
                 to="/entries/$entryId"
                 params={{ entryId: entry.id }}
-                className="flex items-center justify-between gap-4 px-5 py-4 transition-colors hover:bg-linen-50"
+                className="group hover:bg-linen-50 flex items-center justify-between gap-4 px-5 py-4 transition-colors"
               >
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-ink-950">{entry.title}</p>
-                  <p className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-ink-500">
+                  <p className="text-ink-950 truncate text-sm font-semibold group-hover:text-indigo-700">
+                    {entry.title}
+                  </p>
+                  <p className="text-ink-500 mt-0.5 flex flex-wrap items-center gap-2 text-xs">
                     <span className="font-mono text-[11px] text-indigo-700">/{entry.slug}</span>
                     <span>·</span>
                     <span>
@@ -166,7 +185,13 @@ function CollectionListPage() {
                     </span>
                   </p>
                 </div>
-                <StatusBadge status={entry.status} />
+                <div className="flex shrink-0 items-center gap-2.5">
+                  <StatusBadge status={entry.status} />
+                  <ChevronRightIcon
+                    className="text-ink-400 h-4 w-4 transition-transform group-hover:translate-x-0.5 group-hover:text-indigo-600"
+                    aria-hidden="true"
+                  />
+                </div>
               </Link>
             ))}
           </div>

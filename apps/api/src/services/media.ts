@@ -1,27 +1,53 @@
 import { media } from "@loom/db";
-import type { MediaAsset } from "@loom/schema";
 import { desc, eq, like, or } from "drizzle-orm";
 import { Context, Effect, Layer } from "effect";
+
 import { LoomEnv } from "../env.ts";
-import { DatabaseError, NotFoundError, StorageError, ValidationError } from "../errors.ts";
+import { NotFoundError, ValidationError } from "../errors.ts";
 import { Database } from "./database.ts";
-import { MediaStorage, type ImageTransformParams } from "./media-storage.ts";
+import { MediaStorage } from "./media-storage.ts";
+
+import type { DatabaseError, StorageError } from "../errors.ts";
+import type { ImageTransformParams } from "./media-storage.ts";
+import type { MediaAsset } from "@loom/schema";
+
+function mapMediaRow(row: typeof media.$inferSelect, cfImagesHash?: string): MediaAsset {
+  return {
+    id: row.id,
+    r2Key: row.r2Key,
+    cfImageId: row.cfImageId,
+    filename: row.filename,
+    mimeType: row.mimeType,
+    size: row.size,
+    width: row.width,
+    height: row.height,
+    alt: row.alt,
+    folder: row.folder,
+    url: buildAssetUrl(row, cfImagesHash),
+    uploadedBy: row.uploadedBy,
+    createdAt: row.createdAt,
+    updatedAt: row.updatedAt,
+  };
+}
 
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024; // 25 MB
 
 function sanitizeFilename(name: string): string {
   const cleaned = name
     .toLowerCase()
-    .replace(/[^a-z0-9._-]+/g, "-")
-    .replace(/^-+|-+$/g, "");
+    .replaceAll(/[^a-z0-9._-]+/g, "-")
+    .replaceAll(/^-+|-+$/g, "");
   return cleaned || "upload.bin";
 }
 
-function buildAssetUrl(row: typeof media.$inferSelect, cfImagesHash?: string): string {
-  if (row.cfImageId && cfImagesHash) {
-    return `https://imagedelivery.net/${cfImagesHash}/${row.cfImageId}/public`;
+function buildAssetUrl(
+  asset: { readonly id: string; readonly cfImageId: string | null },
+  cfImagesHash?: string,
+): string {
+  if (asset.cfImageId && cfImagesHash) {
+    return `https://imagedelivery.net/${cfImagesHash}/${asset.cfImageId}/public`;
   }
-  return `/media/${row.id}`;
+  return `/media/${asset.id}`;
 }
 
 export class MediaService extends Context.Service<
@@ -34,19 +60,13 @@ export class MediaService extends Context.Service<
       readonly alt?: string;
       readonly folder?: string;
       readonly actorId?: string | null;
-    }) => Effect.Effect<
-      MediaAsset,
-      ValidationError | StorageError | DatabaseError,
-      LoomEnv
-    >;
+    }) => Effect.Effect<MediaAsset, ValidationError | StorageError | DatabaseError, LoomEnv>;
     readonly list: (input?: {
       readonly search?: string;
       readonly folder?: string;
       readonly limit?: number;
-    }) => Effect.Effect<MediaAsset[], DatabaseError, LoomEnv>;
-    readonly get: (
-      id: string,
-    ) => Effect.Effect<MediaAsset, NotFoundError | DatabaseError, LoomEnv>;
+    }) => Effect.Effect<Array<MediaAsset>, DatabaseError, LoomEnv>;
+    readonly get: (id: string) => Effect.Effect<MediaAsset, NotFoundError | DatabaseError, LoomEnv>;
     readonly update: (
       id: string,
       input: { readonly alt?: string; readonly folder?: string },
@@ -66,23 +86,6 @@ export class MediaService extends Context.Service<
     Effect.gen(function* () {
       const database = yield* Database;
       const storage = yield* MediaStorage;
-
-      const mapRow = (row: typeof media.$inferSelect, cfImagesHash?: string): MediaAsset => ({
-        id: row.id,
-        r2Key: row.r2Key,
-        cfImageId: row.cfImageId,
-        filename: row.filename,
-        mimeType: row.mimeType,
-        size: row.size,
-        width: row.width,
-        height: row.height,
-        alt: row.alt,
-        folder: row.folder,
-        url: buildAssetUrl(row, cfImagesHash),
-        uploadedBy: row.uploadedBy,
-        createdAt: row.createdAt,
-        updatedAt: row.updatedAt,
-      });
 
       const upload = Effect.fn("MediaService.upload")(function* (input: {
         readonly filename: string;
@@ -104,11 +107,10 @@ export class MediaService extends Context.Service<
         const { env } = yield* LoomEnv;
         const id = crypto.randomUUID();
         const safeName = sanitizeFilename(input.filename);
-        const folder = (input.folder?.trim() || "library").replace(/[^a-z0-9/_-]+/gi, "");
+        const folder = (input.folder?.trim() || "library").replaceAll(/[^a-z0-9/_-]+/gi, "");
         const r2Key = `${folder}/${id}-${safeName}`;
         const mimeType = input.mimeType || "application/octet-stream";
 
-        // Inspect image dimensions via Cloudflare Images binding when applicable
         const dimensions = mimeType.startsWith("image/")
           ? yield* storage.inspectImage(input.bytes)
           : null;
@@ -124,7 +126,7 @@ export class MediaService extends Context.Service<
         });
 
         const now = new Date().toISOString();
-        const row: typeof media.$inferInsert = {
+        const inserted: typeof media.$inferSelect = {
           id,
           r2Key,
           cfImageId: null,
@@ -140,9 +142,9 @@ export class MediaService extends Context.Service<
           updatedAt: now,
         };
 
-        yield* database.query("media.insert", (db) => db.insert(media).values(row));
+        yield* database.query("media.insert", (db) => db.insert(media).values(inserted));
 
-        return mapRow(row as typeof media.$inferSelect, env.LOOM_CF_IMAGES_HASH);
+        return mapMediaRow(inserted, env.LOOM_CF_IMAGES_HASH);
       });
 
       const list = Effect.fn("MediaService.list")(function* (input?: {
@@ -174,7 +176,7 @@ export class MediaService extends Context.Service<
           return db.select().from(media).orderBy(desc(media.createdAt)).limit(limit);
         });
 
-        return rows.map((row) => mapRow(row, env.LOOM_CF_IMAGES_HASH));
+        return rows.map((row) => mapMediaRow(row, env.LOOM_CF_IMAGES_HASH));
       });
 
       const get = Effect.fn("MediaService.get")(function* (id: string) {
@@ -190,7 +192,7 @@ export class MediaService extends Context.Service<
             message: `Media asset ${id} not found`,
           });
         }
-        return mapRow(row, env.LOOM_CF_IMAGES_HASH);
+        return mapMediaRow(row, env.LOOM_CF_IMAGES_HASH);
       });
 
       const update = Effect.fn("MediaService.update")(function* (
@@ -220,16 +222,15 @@ export class MediaService extends Context.Service<
       const remove = Effect.fn("MediaService.remove")(function* (id: string) {
         const existing = yield* get(id);
         yield* storage.remove(existing.r2Key);
-        yield* database.query("media.delete", (db) =>
-          db.delete(media).where(eq(media.id, id)),
-        );
+        yield* database.query("media.delete", (db) => db.delete(media).where(eq(media.id, id)));
       });
 
-      const serve = Effect.fn("MediaService.serve")(function* ({
-        id,
-        transforms,
-        acceptHeader,
+      const serve = Effect.fn("MediaService.serve")(function* (input: {
+        readonly id: string;
+        readonly transforms: ImageTransformParams;
+        readonly acceptHeader: string | null;
       }) {
+        const { id, transforms, acceptHeader } = input;
         const asset = yield* get(id);
         const object = yield* storage.get(asset.r2Key);
         if (!object) {
@@ -250,7 +251,13 @@ export class MediaService extends Context.Service<
             transforms.quality !== undefined);
 
         if (hasTransform) {
-          const [transformStream, fallbackStream] = object.body.tee();
+          const bytes = new Uint8Array(yield* Effect.promise(() => object.arrayBuffer()));
+          const transformStream = new ReadableStream<Uint8Array>({
+            start(controller) {
+              controller.enqueue(bytes);
+              controller.close();
+            },
+          });
           const transformed = yield* storage.transformImage({
             stream: transformStream,
             transforms,
@@ -267,12 +274,12 @@ export class MediaService extends Context.Service<
             });
           }
 
-          return new Response(fallbackStream, {
+          return new Response(bytes, {
             status: 200,
             headers: {
               "Content-Type": asset.mimeType,
               "Cache-Control": "public, max-age=31536000, immutable",
-              "ETag": object.httpEtag,
+              ETag: object.httpEtag,
             },
           });
         }
@@ -282,7 +289,7 @@ export class MediaService extends Context.Service<
           headers: {
             "Content-Type": asset.mimeType,
             "Cache-Control": "public, max-age=31536000, immutable",
-            "ETag": object.httpEtag,
+            ETag: object.httpEtag,
           },
         });
       });

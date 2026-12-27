@@ -7,6 +7,7 @@ import {
   SelectValue,
 } from "@ui-sdk/react/select";
 import { CheckIcon, ChevronDownIcon } from "lucide-react";
+
 import { cn } from "../cn.ts";
 
 export interface SelectFieldOption {
@@ -17,7 +18,7 @@ export interface SelectFieldOption {
 export interface SelectFieldProps {
   readonly value: string | null;
   readonly onValueChange: (value: string | null) => void;
-  readonly options: readonly SelectFieldOption[];
+  readonly options: ReadonlyArray<SelectFieldOption>;
   readonly placeholder?: string;
   readonly disabled?: boolean;
   readonly className?: string;
@@ -44,14 +45,14 @@ export function SelectField({
       <SelectTrigger
         aria-label={ariaLabel}
         className={cn(
-          "flex h-10 w-full items-center justify-between gap-2 rounded-xl border border-linen-300 bg-white px-3.5 text-sm text-ink-950 transition-colors cursor-pointer",
-          "hover:border-linen-400 focus-visible:border-indigo-500 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-indigo-500/15",
+          "border-linen-300 text-ink-950 flex h-10 w-full cursor-pointer items-center justify-between gap-2 rounded-xl border bg-white px-3.5 text-sm transition-colors",
+          "hover:border-linen-400 focus-visible:border-indigo-500 focus-visible:ring-3 focus-visible:ring-indigo-500/15 focus-visible:outline-none",
           "disabled:bg-linen-100 disabled:text-ink-400 disabled:cursor-not-allowed",
           className,
         )}
       >
         <SelectValue />
-        <ChevronDownIcon className="h-4 w-4 shrink-0 text-ink-400" aria-hidden="true" />
+        <ChevronDownIcon className="text-ink-400 h-4 w-4 shrink-0" aria-hidden="true" />
       </SelectTrigger>
       <SelectContent>
         {options.map((option) => (

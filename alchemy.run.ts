@@ -1,15 +1,16 @@
 import path from "node:path";
-import * as Cloudflare from "@alchemy.run/cloudflare";
-import * as Alchemy from "alchemy";
-import * as Config from "effect/Config";
-import * as Effect from "effect/Effect";
-import * as Redacted from "effect/Redacted";
+
+import { D1, Email, Images, providers, R2, state, Website, Worker } from "@alchemy.run/cloudflare";
+import { localState, Stack, Stage } from "alchemy";
+import { Redacted as ConfigRedacted, withDefault } from "effect/Config";
+import { gen } from "effect/Effect";
+import { make as makeRedacted } from "effect/Redacted";
 
 /**
  * Loom — Single Stack Monorepo Infrastructure (Alchemy v2)
  *
  * One stack, one plan, one state file coordinating:
- * - Cloudflare D1 (with Drizzle SQL migrations from `packages/db/migrations`)
+ * - Cloudflare D1 (with Drizzle v1 SQL migrations from `packages/db/migrations`)
  * - Cloudflare R2 (CMS media storage)
  * - Cloudflare Images (native Worker binding for edge transforms + local Sharp emulation)
  * - Cloudflare Email Service (`send_email` binding for Better Auth OTP emails)
@@ -17,43 +18,41 @@ import * as Redacted from "effect/Redacted";
  * - `apps/studio` — TanStack Start CMS Admin Studio
  * - `apps/web`    — Starter TanStack Start public website
  */
-const useRemoteState =
-  process.env.LOOM_REMOTE_STATE === "true" || process.env.CI === "true";
+const useRemoteState = process.env.LOOM_REMOTE_STATE === "true" || process.env.CI === "true";
 
-export default Alchemy.Stack(
+export default Stack(
   "loom",
   {
-    providers: Cloudflare.providers(),
-    state: useRemoteState ? Cloudflare.state() : Alchemy.localState(),
+    providers: providers(),
+    state: useRemoteState ? state() : localState(),
   },
-  Effect.gen(function* () {
-    const stage = yield* Alchemy.Stage;
+  gen(function* () {
+    const stage = yield* Stage;
     const isProd = stage === "prod" || stage === "production";
 
     // 1. Native Cloudflare storage, media, and email primitives
-    const db = yield* Cloudflare.D1.Database("LoomDb", {
+    const db = yield* D1.Database("LoomDb", {
       migrations: path.resolve(import.meta.dirname, "packages/db/migrations"),
     });
 
-    const media = yield* Cloudflare.R2.Bucket("LoomMedia");
+    const media = yield* R2.Bucket("LoomMedia");
 
     const fromEmail = process.env.LOOM_FROM_EMAIL || "auth@example.com";
-    const email = yield* Cloudflare.Email.SendEmail("LoomEmail", {
-      ...(process.env.LOOM_FROM_EMAIL
+    const email = yield* Email.SendEmail(
+      "LoomEmail",
+      process.env.LOOM_FROM_EMAIL
         ? { allowedSenderAddresses: [process.env.LOOM_FROM_EMAIL] }
-        : {}),
-    });
+        : undefined,
+    );
 
-    const images = Cloudflare.Images.Images("IMAGES");
+    const images = Images.Images("IMAGES");
 
-    const authSecret = Config.Redacted("BETTER_AUTH_SECRET").pipe(
-      Config.withDefault(
-        Redacted.make("loom-dev-secret-change-me-in-production-32chars"),
-      ),
+    const authSecret = ConfigRedacted("BETTER_AUTH_SECRET").pipe(
+      withDefault(makeRedacted("loom-dev-secret-change-me-in-production-32chars")),
     );
 
     // 2. Effect-TS CMS Backend API Worker (`apps/api`)
-    const api = yield* Cloudflare.Worker("LoomApi", {
+    const api = yield* Worker("LoomApi", {
       main: path.resolve(import.meta.dirname, "apps/api/src/worker.ts"),
       compatibility: {
         date: "2026-11-17",
@@ -75,7 +74,7 @@ export default Alchemy.Stack(
     const apiUrl = api.url.as<string>();
 
     // 3. Loom Studio Admin UI (`apps/studio` — TanStack Start)
-    const studio = yield* Cloudflare.Website.Vite("LoomStudio", {
+    const studio = yield* Website.Vite("LoomStudio", {
       rootDir: path.resolve(import.meta.dirname, "apps/studio"),
       memo: {
         include: [
@@ -95,14 +94,10 @@ export default Alchemy.Stack(
     const studioUrl = studio.url.as<string>();
 
     // 4. Starter Public Website (`apps/web` — TanStack Start)
-    const web = yield* Cloudflare.Website.Vite("LoomWeb", {
+    const web = yield* Website.Vite("LoomWeb", {
       rootDir: path.resolve(import.meta.dirname, "apps/web"),
       memo: {
-        include: [
-          "**/*",
-          "../../packages/schema/src/**",
-          "../../packages/client/src/**",
-        ],
+        include: ["**/*", "../../packages/schema/src/**", "../../packages/client/src/**"],
         lockfile: true,
       },
       env: {

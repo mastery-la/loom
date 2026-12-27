@@ -1,15 +1,12 @@
-import type * as React from "react";
 import { cn } from "../cn.ts";
 
-export function Card({
-  className,
-  children,
-  ...props
-}: React.HTMLAttributes<HTMLDivElement>) {
+import type { HTMLAttributes, ReactNode } from "react";
+
+export function Card({ className, children, ...props }: HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        "rounded-2xl border border-linen-200 bg-white shadow-[0_1px_2px_rgba(22,21,19,0.04)]",
+        "border-linen-200 rounded-2xl border bg-white shadow-[0_1px_2px_rgba(22,21,19,0.04)]",
         className,
       )}
       {...props}
@@ -36,7 +33,7 @@ export function Badge({
 }: {
   readonly tone?: BadgeTone;
   readonly className?: string;
-  readonly children: React.ReactNode;
+  readonly children: ReactNode;
 }) {
   return (
     <span
@@ -55,11 +52,7 @@ export function StatusBadge({ status }: { readonly status: "draft" | "published"
   const tone: BadgeTone =
     status === "published" ? "sage" : status === "draft" ? "ochre" : "neutral";
   const dot =
-    status === "published"
-      ? "bg-sage-600"
-      : status === "draft"
-        ? "bg-ochre-700"
-        : "bg-ink-400";
+    status === "published" ? "bg-sage-600" : status === "draft" ? "bg-ochre-700" : "bg-ink-400";
 
   return (
     <Badge tone={tone}>
@@ -78,21 +71,19 @@ export function PageHeader({
   readonly eyebrow?: string;
   readonly title: string;
   readonly description?: string;
-  readonly actions?: React.ReactNode;
+  readonly actions?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col gap-4 border-b border-linen-200 pb-6 sm:flex-row sm:items-end sm:justify-between">
+    <div className="border-linen-200 flex flex-col gap-4 border-b pb-6 sm:flex-row sm:items-end sm:justify-between">
       <div className="space-y-1">
         {eyebrow ? (
           <p className="text-xs font-semibold tracking-wider text-indigo-600 uppercase">
             {eyebrow}
           </p>
         ) : null}
-        <h1 className="font-serif text-3xl font-semibold tracking-tight text-ink-950">
-          {title}
-        </h1>
+        <h1 className="text-ink-950 font-serif text-3xl font-semibold tracking-tight">{title}</h1>
         {description ? (
-          <p className="max-w-2xl text-sm leading-relaxed text-ink-500">{description}</p>
+          <p className="text-ink-500 max-w-2xl text-sm leading-relaxed">{description}</p>
         ) : null}
       </div>
       {actions ? <div className="flex flex-wrap items-center gap-2.5">{actions}</div> : null}
@@ -106,18 +97,18 @@ export function EmptyState({
   description,
   action,
 }: {
-  readonly icon: React.ReactNode;
+  readonly icon: ReactNode;
   readonly title: string;
   readonly description: string;
-  readonly action?: React.ReactNode;
+  readonly action?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-linen-300 bg-linen-50/70 px-6 py-14 text-center">
-      <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-white text-indigo-600 shadow-2xs ring-1 ring-linen-200">
+    <div className="border-linen-300 bg-linen-50/70 flex flex-col items-center justify-center rounded-2xl border border-dashed px-6 py-14 text-center">
+      <div className="ring-linen-200 mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-white text-indigo-600 shadow-2xs ring-1">
         {icon}
       </div>
-      <h3 className="font-serif text-lg font-semibold text-ink-950">{title}</h3>
-      <p className="mt-1 max-w-sm text-sm text-ink-500">{description}</p>
+      <h3 className="text-ink-950 font-serif text-lg font-semibold">{title}</h3>
+      <p className="text-ink-500 mt-1 max-w-sm text-sm">{description}</p>
       {action ? <div className="mt-5">{action}</div> : null}
     </div>
   );

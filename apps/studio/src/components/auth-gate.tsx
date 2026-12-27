@@ -7,11 +7,15 @@ import {
   Input,
   LoomWordmark,
   OTPCodeInput,
+  cn,
   loomToast,
 } from "@loom/ui";
 import { ArrowLeftIcon, MailIcon, ShieldCheckIcon, SparklesIcon } from "lucide-react";
-import * as React from "react";
+import { useState } from "react";
+
 import { authClient } from "../lib/auth-client.ts";
+
+import type { FormEvent, ReactNode } from "react";
 
 export interface StudioUser {
   readonly id: string;
@@ -22,16 +26,16 @@ export interface StudioUser {
 export function AuthGate({
   children,
 }: {
-  readonly children: (user: StudioUser, signOut: () => Promise<void>) => React.ReactNode;
+  readonly children: (user: StudioUser, signOut: () => Promise<void>) => ReactNode;
 }) {
   const sessionQuery = authClient.useSession();
-  const [step, setStep] = React.useState<"email" | "otp">("email");
-  const [email, setEmail] = React.useState("");
-  const [otp, setOtp] = React.useState("");
-  const [error, setError] = React.useState<string | null>(null);
-  const [submitting, setSubmitting] = React.useState(false);
+  const [step, setStep] = useState<"email" | "otp">("email");
+  const [email, setEmail] = useState("");
+  const [otp, setOtp] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleSendOtp = async (e?: React.FormEvent) => {
+  const handleSendOtp = async (e?: FormEvent) => {
     e?.preventDefault();
     const cleaned = email.trim().toLowerCase();
     if (!cleaned || !cleaned.includes("@")) {
@@ -56,8 +60,8 @@ export function AuthGate({
           description: `Check ${cleaned} for your 6-digit Loom Studio code.`,
         });
       }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to send verification code.");
+    } catch (error_) {
+      setError(error_ instanceof Error ? error_.message : "Failed to send verification code.");
     } finally {
       setSubmitting(false);
     }
@@ -83,8 +87,8 @@ export function AuthGate({
         loomToast("Signed in to Loom Studio");
         await sessionQuery.refetch();
       }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Sign-in failed.");
+    } catch (error_) {
+      setError(error_ instanceof Error ? error_.message : "Sign-in failed.");
     } finally {
       setSubmitting(false);
     }
@@ -94,8 +98,8 @@ export function AuthGate({
     return (
       <div className="loom-weave-bg flex min-h-screen items-center justify-center p-6">
         <div className="flex flex-col items-center gap-3">
-          <LoomWordmark subtitle="Studio" />
-          <p className="text-xs font-medium text-ink-500">Checking your session…</p>
+          <LoomWordmark subtitle="Editorial Studio" />
+          <p className="text-ink-500 text-xs font-medium">Checking your session…</p>
         </div>
       </div>
     );
@@ -118,19 +122,42 @@ export function AuthGate({
       <div className="w-full max-w-md space-y-6">
         <div className="flex flex-col items-center text-center">
           <LoomWordmark subtitle="Editorial Studio" />
-          <p className="mt-3 max-w-xs text-sm leading-relaxed text-ink-500">
-            Self-hosted content management on Cloudflare D1, R2, and Images.
+          <p className="text-ink-500 mt-3 max-w-xs text-sm leading-relaxed">
+            Self-hosted content management woven on Cloudflare D1, R2, and Images.
           </p>
         </div>
 
-        <Card className="p-7 shadow-[0_14px_40px_-18px_rgba(22,21,19,0.16)]">
+        {/* Step Pills */}
+        <div className="flex items-center justify-center gap-2 text-xs">
+          <span
+            className={cn(
+              "rounded-full px-3 py-1 font-medium transition-colors",
+              step === "email"
+                ? "bg-indigo-600 text-white shadow-2xs"
+                : "bg-linen-200 text-ink-600",
+            )}
+          >
+            1. Email
+          </span>
+          <span className="bg-linen-300 h-px w-5" aria-hidden="true" />
+          <span
+            className={cn(
+              "rounded-full px-3 py-1 font-medium transition-colors",
+              step === "otp" ? "bg-indigo-600 text-white shadow-2xs" : "bg-linen-200 text-ink-500",
+            )}
+          >
+            2. 6-Digit Code
+          </span>
+        </div>
+
+        <Card className="p-7 shadow-[0_18px_48px_-20px_rgba(22,21,19,0.18)]">
           {step === "email" ? (
             <form onSubmit={handleSendOtp} className="space-y-5">
               <div className="space-y-1">
-                <h1 className="font-serif text-2xl font-semibold text-ink-950">
+                <h1 className="text-ink-950 font-serif text-2xl font-semibold">
                   Sign in with email
                 </h1>
-                <p className="text-sm text-ink-500">
+                <p className="text-ink-500 text-sm">
                   We’ll email you a 6-digit one-time code via Cloudflare Email Service — no
                   passwords to remember.
                 </p>
@@ -146,7 +173,9 @@ export function AuthGate({
                   value={email}
                   onValueChange={(value) => {
                     setEmail(value);
-                    if (error) setError(null);
+                    if (error) {
+                      setError(null);
+                    }
                   }}
                 />
                 <FieldDescription>
@@ -157,7 +186,7 @@ export function AuthGate({
               {error ? (
                 <div
                   role="alert"
-                  className="rounded-xl border border-terracotta-600/20 bg-terracotta-100 px-3.5 py-2.5 text-xs font-medium text-terracotta-600"
+                  className="border-terracotta-600/20 bg-terracotta-100 text-terracotta-600 rounded-xl border px-3.5 py-2.5 text-xs font-medium"
                 >
                   {error}
                 </div>
@@ -188,18 +217,18 @@ export function AuthGate({
                   setStep("email");
                   setError(null);
                 }}
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-500 hover:text-ink-900 cursor-pointer"
+                className="text-ink-500 hover:text-ink-900 inline-flex cursor-pointer items-center gap-1.5 text-xs font-medium"
               >
                 <ArrowLeftIcon className="h-3.5 w-3.5" aria-hidden="true" />
                 Use a different email
               </button>
 
               <div className="space-y-1">
-                <h1 className="font-serif text-2xl font-semibold text-ink-950">
+                <h1 className="text-ink-950 font-serif text-2xl font-semibold">
                   Enter your 6-digit code
                 </h1>
-                <p className="text-sm text-ink-500">
-                  Sent to <span className="font-medium text-ink-900">{email}</span>. Paste or type
+                <p className="text-ink-500 text-sm">
+                  Sent to <span className="text-ink-900 font-medium">{email}</span>. Paste or type
                   the code below.
                 </p>
               </div>
@@ -211,7 +240,9 @@ export function AuthGate({
                   value={otp}
                   onValueChange={(value) => {
                     setOtp(value);
-                    if (error) setError(null);
+                    if (error) {
+                      setError(null);
+                    }
                   }}
                   onValueCommit={(code) => {
                     void handleVerifyOtp(code);
@@ -222,7 +253,7 @@ export function AuthGate({
               {error ? (
                 <div
                   role="alert"
-                  className="rounded-xl border border-terracotta-600/20 bg-terracotta-100 px-3.5 py-2.5 text-xs font-medium text-terracotta-600"
+                  className="border-terracotta-600/20 bg-terracotta-100 text-terracotta-600 rounded-xl border px-3.5 py-2.5 text-xs font-medium"
                 >
                   {error}
                 </div>
@@ -239,13 +270,13 @@ export function AuthGate({
                 {submitting ? "Verifying…" : "Verify & enter Studio"}
               </Button>
 
-              <div className="flex items-center justify-between pt-1 text-xs text-ink-500">
+              <div className="text-ink-500 flex items-center justify-between pt-1 text-xs">
                 <span>Didn’t get the email?</span>
                 <button
                   type="button"
                   disabled={submitting}
                   onClick={() => void handleSendOtp()}
-                  className="font-semibold text-indigo-600 hover:text-indigo-700 cursor-pointer"
+                  className="cursor-pointer font-semibold text-indigo-600 hover:text-indigo-700"
                 >
                   Resend code
                 </button>
@@ -254,9 +285,9 @@ export function AuthGate({
           )}
         </Card>
 
-        <div className="flex items-center justify-center gap-2 text-xs text-ink-500">
+        <div className="text-ink-500 flex items-center justify-center gap-2 text-xs">
           <SparklesIcon className="h-3.5 w-3.5 text-indigo-600" aria-hidden="true" />
-          <span>Local dev tip: OTP codes are also logged in your Alchemy terminal.</span>
+          <span>Local dev tip: OTP codes print in your Alchemy terminal.</span>
         </div>
       </div>
     </div>

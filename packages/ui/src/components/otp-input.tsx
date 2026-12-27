@@ -1,13 +1,9 @@
-import {
-  OTPInput,
-  OTPInputGroup,
-  OTPInputSeparator,
-  OTPInputSlot,
-} from "@ui-sdk/react/otp-input";
+import { OTPInput, OTPInputGroup, OTPInputSeparator, OTPInputSlot } from "@ui-sdk/react/otp-input";
 import { MinusIcon } from "lucide-react";
-import type * as React from "react";
 
-export type OTPCodeInputProps = Omit<React.ComponentProps<typeof OTPInput>, "children">;
+import type { ComponentProps } from "react";
+
+export type OTPCodeInputProps = Omit<ComponentProps<typeof OTPInput>, "children">;
 
 export function OTPCodeInput({ maxLength = 6, ...props }: OTPCodeInputProps) {
   const half = Math.floor(maxLength / 2);

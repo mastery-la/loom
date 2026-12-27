@@ -1,4 +1,5 @@
 import { Context, Effect, Layer } from "effect";
+
 import { LoomEnv } from "../env.ts";
 import { StorageError } from "../errors.ts";
 
@@ -19,12 +20,24 @@ function resolveOutputFormat(
   requested: ImageTransformParams["format"],
   acceptHeader: string | null,
 ): "image/avif" | "image/webp" | "image/jpeg" | "image/png" {
-  if (requested === "avif") return "image/avif";
-  if (requested === "webp") return "image/webp";
-  if (requested === "png") return "image/png";
-  if (requested === "jpeg") return "image/jpeg";
-  if (acceptHeader?.includes("image/avif")) return "image/avif";
-  if (acceptHeader?.includes("image/webp")) return "image/webp";
+  if (requested === "avif") {
+    return "image/avif";
+  }
+  if (requested === "webp") {
+    return "image/webp";
+  }
+  if (requested === "png") {
+    return "image/png";
+  }
+  if (requested === "jpeg") {
+    return "image/jpeg";
+  }
+  if (acceptHeader?.includes("image/avif")) {
+    return "image/avif";
+  }
+  if (acceptHeader?.includes("image/webp")) {
+    return "image/webp";
+  }
   return "image/jpeg";
 }
 
@@ -100,7 +113,10 @@ export class MediaStorage extends Context.Service<
 
       inspectImage: Effect.fn("MediaStorage.inspectImage")(function* (bytes: Uint8Array) {
         const { env } = yield* LoomEnv;
-        if (!env.IMAGES) return null;
+        const imagesBinding = env.IMAGES;
+        if (!imagesBinding) {
+          return null;
+        }
 
         return yield* Effect.tryPromise({
           try: async () => {
@@ -110,7 +126,7 @@ export class MediaStorage extends Context.Service<
                 controller.close();
               },
             });
-            const info = await env.IMAGES!.info(stream);
+            const info = await imagesBinding.info(stream);
             if ("width" in info && "height" in info) {
               return { width: info.width, height: info.height };
             }
@@ -126,12 +142,15 @@ export class MediaStorage extends Context.Service<
         acceptHeader,
       }) {
         const { env } = yield* LoomEnv;
-        if (!env.IMAGES) return null;
+        const imagesBinding = env.IMAGES;
+        if (!imagesBinding) {
+          return null;
+        }
 
         return yield* Effect.tryPromise({
           try: async () => {
             const format = resolveOutputFormat(transforms.format, acceptHeader);
-            const result = await env.IMAGES!
+            const result = await imagesBinding
               .input(stream)
               .transform({
                 width: transforms.width,

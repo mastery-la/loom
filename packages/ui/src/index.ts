@@ -1,6 +1,8 @@
 export { cn } from "./cn.ts";
 export { LoomMark, LoomWordmark } from "./components/brand.tsx";
-export { Button, type ButtonProps, type ButtonSize, type ButtonVariant } from "./components/button.tsx";
+export { Button } from "./components/button.tsx";
+export { CommandPalette } from "./components/command-palette.tsx";
+export { ConfirmDialog, ModalDialog } from "./components/dialog.tsx";
 export {
   Field,
   FieldDescription,
@@ -9,22 +11,20 @@ export {
   Input,
   Textarea,
 } from "./components/field.tsx";
-export { OTPCodeInput, type OTPCodeInputProps } from "./components/otp-input.tsx";
-export { SelectField, type SelectFieldOption, type SelectFieldProps } from "./components/select.tsx";
-export { SwitchControl, type SwitchControlProps } from "./components/switch.tsx";
-export {
-  ConfirmDialog,
-  ModalDialog,
-  type ConfirmDialogProps,
-  type ModalDialogProps,
-} from "./components/dialog.tsx";
-export { LoomTabs, type LoomTabsProps, type TabItem } from "./components/tabs.tsx";
+export { Kbd } from "./components/kbd.tsx";
+export { OTPCodeInput } from "./components/otp-input.tsx";
+export { SelectField } from "./components/select.tsx";
+export { ListRowSkeleton, MediaGridSkeleton, Skeleton } from "./components/skeleton.tsx";
+export { Badge, Card, EmptyState, PageHeader, StatusBadge } from "./components/surface.tsx";
+export { SwitchControl } from "./components/switch.tsx";
+export { LoomTabs } from "./components/tabs.tsx";
 export { LoomToaster, loomToast } from "./components/toast.tsx";
-export {
-  Badge,
-  Card,
-  EmptyState,
-  PageHeader,
-  StatusBadge,
-  type BadgeTone,
-} from "./components/surface.tsx";
+
+export type { ButtonProps, ButtonSize, ButtonVariant } from "./components/button.tsx";
+export type { CommandPaletteAction, CommandPaletteGroup } from "./components/command-palette.tsx";
+export type { ConfirmDialogProps, ModalDialogProps } from "./components/dialog.tsx";
+export type { OTPCodeInputProps } from "./components/otp-input.tsx";
+export type { SelectFieldOption, SelectFieldProps } from "./components/select.tsx";
+export type { BadgeTone } from "./components/surface.tsx";
+export type { SwitchControlProps } from "./components/switch.tsx";
+export type { LoomTabsProps, TabItem } from "./components/tabs.tsx";

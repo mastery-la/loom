@@ -20,6 +20,4 @@ export interface LoomRuntimeContext {
   readonly ctx: ExecutionContext;
 }
 
-export class LoomEnv extends Context.Service<LoomEnv, LoomRuntimeContext>()(
-  "loom/api/LoomEnv",
-) {}
+export class LoomEnv extends Context.Service<LoomEnv, LoomRuntimeContext>()("loom/api/LoomEnv") {}

@@ -1,6 +1,9 @@
-import { Effect } from "effect";
+import { Effect, Predicate } from "effect";
 import { HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/http";
-import { errorPayload, errorStatus, ValidationError, type LoomError } from "../errors.ts";
+
+import { errorPayload, errorStatus, ValidationError } from "../errors.ts";
+
+import type { LoomError } from "../errors.ts";
 
 export function json(body: unknown, status = 200): HttpServerResponse.HttpServerResponse {
   return HttpServerResponse.jsonUnsafe(body, { status });
@@ -27,17 +30,15 @@ export const getWebRequest = Effect.fn("http.getWebRequest")(function* () {
   );
 });
 
-export const readJsonBody = Effect.fn("http.readJsonBody")(function* <
-  T extends Record<string, unknown> = Record<string, unknown>,
->() {
+export const readJsonObject = Effect.fn("http.readJsonObject")(function* () {
   const webReq = yield* getWebRequest();
   return yield* Effect.tryPromise({
-    try: async () => {
-      const parsed = (await webReq.json()) as unknown;
-      if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    try: async (): Promise<object> => {
+      const parsed: unknown = await webReq.json();
+      if (!Predicate.isObject(parsed) || Array.isArray(parsed)) {
         throw new Error("Request body must be a JSON object.");
       }
-      return parsed as T;
+      return parsed;
     },
     catch: (cause) =>
       new ValidationError({
@@ -45,6 +46,27 @@ export const readJsonBody = Effect.fn("http.readJsonBody")(function* <
       }),
   });
 });
+
+export function readOptionalString(obj: object, key: string): string | undefined {
+  const val = new Map<string, unknown>(Object.entries(obj)).get(key);
+  return typeof val === "string" ? val : undefined;
+}
+
+export function readOptionalStringArray(obj: object, key: string): Array<string> | undefined {
+  const val = new Map<string, unknown>(Object.entries(obj)).get(key);
+  if (!Array.isArray(val)) {
+    return undefined;
+  }
+  return val.filter((item): item is string => typeof item === "string");
+}
+
+export function readOptionalObject(obj: object, key: string): object | undefined {
+  const val = new Map<string, unknown>(Object.entries(obj)).get(key);
+  if (!Predicate.isObject(val) || Array.isArray(val)) {
+    return undefined;
+  }
+  return val;
+}
 
 export const getRouteParam = Effect.fn("http.getRouteParam")(function* (name: string) {
   const params = yield* HttpRouter.params;
@@ -77,7 +99,9 @@ export const getWebHeaders = Effect.fn("http.getWebHeaders")(function* () {
 export const getBearerToken = Effect.fn("http.getBearerToken")(function* () {
   const headers = yield* getWebHeaders();
   const authHeader = headers.get("authorization");
-  if (!authHeader) return null;
+  if (!authHeader) {
+    return null;
+  }
   const match = /^Bearer\s+(.+)$/i.exec(authHeader.trim());
   return match?.[1]?.trim() ?? null;
 });

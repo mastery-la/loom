@@ -1,10 +1,4 @@
-import {
-  slugify,
-  type CollectionEntry,
-  type FieldDefinition,
-  type MediaReference,
-  type SelectOption,
-} from "@loom/schema";
+import { isJsonObject, isMediaReference, slugify } from "@loom/schema";
 import {
   Button,
   Field,
@@ -17,24 +11,61 @@ import {
   SwitchControl,
   Textarea,
 } from "@loom/ui";
-import { ImageIcon, RefreshCwIcon, Trash2Icon } from "lucide-react";
-import * as React from "react";
+import {
+  BoldIcon,
+  CodeIcon,
+  Heading2Icon,
+  Heading3Icon,
+  ImageIcon,
+  ItalicIcon,
+  Link2Icon,
+  ListIcon,
+  QuoteIcon,
+  RefreshCwIcon,
+  Trash2Icon,
+  XIcon,
+} from "lucide-react";
+import { useEffect, useState } from "react";
+
 import { resolveMediaUrl, studioApi } from "../lib/api.ts";
 import { MediaPickerModal } from "./media-picker-modal.tsx";
 
+import type { AnyFieldDefinition, EntryData, FieldValue, SelectOption } from "@loom/schema";
+
 function renderMarkdownPreview(markdown: string): string {
-  // Lightweight, clean preview renderer for editorial markdown
   return markdown
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/^### (.+)$/gm, '<h3 class="mt-5 mb-2 font-serif text-lg font-semibold text-ink-950">$1</h3>')
-    .replace(/^## (.+)$/gm, '<h2 class="mt-6 mb-2 font-serif text-xl font-semibold text-ink-950">$1</h2>')
-    .replace(/^# (.+)$/gm, '<h1 class="mt-6 mb-3 font-serif text-2xl font-semibold text-ink-950">$1</h1>')
-    .replace(/\*\*(.+?)\*\*/g, '<strong class="font-semibold text-ink-950">$1</strong>')
-    .replace(/`([^`]+)`/g, '<code class="rounded bg-linen-200 px-1.5 py-0.5 font-mono text-xs text-indigo-700">$1</code>')
-    .replace(/^- (.+)$/gm, '<li class="ml-5 list-disc">$1</li>')
-    .replace(/\n\n/g, '</p><p class="mt-3 leading-relaxed">');
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll(
+      /^### (.+)$/gm,
+      '<h3 class="mt-5 mb-2 font-serif text-lg font-semibold text-ink-950">$1</h3>',
+    )
+    .replaceAll(
+      /^## (.+)$/gm,
+      '<h2 class="mt-6 mb-2 font-serif text-xl font-semibold text-ink-950">$1</h2>',
+    )
+    .replaceAll(
+      /^# (.+)$/gm,
+      '<h1 class="mt-6 mb-3 font-serif text-2xl font-semibold text-ink-950">$1</h1>',
+    )
+    .replaceAll(
+      /^> (.+)$/gm,
+      '<blockquote class="my-3 border-l-2 border-indigo-500/50 pl-3.5 text-ink-600 italic">$1</blockquote>',
+    )
+    .replaceAll(/\*\*(.+?)\*\*/g, '<strong class="font-semibold text-ink-950">$1</strong>')
+    .replaceAll(/\*(.+?)\*/g, '<em class="italic">$1</em>')
+    .replaceAll(
+      /`([^`]+)`/g,
+      '<code class="rounded bg-linen-200 px-1.5 py-0.5 font-mono text-xs text-indigo-700">$1</code>',
+    )
+    .replaceAll(/^- (.+)$/gm, '<li class="ml-5 list-disc">$1</li>')
+    .replaceAll("\n\n", '</p><p class="mt-3 leading-relaxed">');
+}
+
+function countWords(text: string): { readonly words: number; readonly minutes: number } {
+  const words = text.trim() === "" ? 0 : text.trim().split(/\s+/).length;
+  return { words, minutes: Math.max(1, Math.ceil(words / 220)) };
 }
 
 export function FieldRenderer({
@@ -46,40 +77,43 @@ export function FieldRenderer({
   onChange,
 }: {
   readonly name: string;
-  readonly field: FieldDefinition;
-  readonly value: unknown;
-  readonly allValues: Record<string, unknown>;
+  readonly field: AnyFieldDefinition;
+  readonly value: FieldValue | undefined;
+  readonly allValues: EntryData;
   readonly error?: string;
-  readonly onChange: (next: unknown) => void;
+  readonly onChange: (next: FieldValue | undefined) => void;
 }) {
-  const [mediaPickerOpen, setMediaPickerOpen] = React.useState(false);
-  const [relationOptions, setRelationOptions] = React.useState<SelectOption[]>([]);
-  const [jsonText, setJsonText] = React.useState(() =>
-    field.kind === "json"
-      ? JSON.stringify(value ?? field.defaultValue ?? {}, null, 2)
-      : "",
+  const [mediaPickerOpen, setMediaPickerOpen] = useState(false);
+  const [relationOptions, setRelationOptions] = useState<Array<SelectOption>>([]);
+  const [tagDraft, setTagDraft] = useState("");
+  const [jsonText, setJsonText] = useState(() =>
+    field.kind === "json" ? JSON.stringify(value ?? field.defaultValue ?? {}, null, 2) : "",
   );
+  const [jsonSyntaxError, setJsonSyntaxError] = useState<string | null>(null);
 
-  const relationCollection =
-    field.kind === "relation" ? (field.meta?.collection as string | undefined) : undefined;
+  const relationCollection = field.kind === "relation" ? field.meta?.collection : undefined;
 
-  React.useEffect(() => {
-    if (!relationCollection) return;
+  useEffect(() => {
+    if (!relationCollection) {
+      return;
+    }
     let active = true;
-    void studioApi
-      .listEntries(relationCollection, { limit: 100 })
-      .then((res) => {
-        if (!active) return;
-        setRelationOptions(
-          res.entries.map((entry: CollectionEntry) => ({
-            value: entry.id,
-            label: `${entry.title} (/${entry.slug})`,
-          })),
-        );
-      })
-      .catch(() => {
-        // ignore if empty or unavailable
-      });
+    async function loadRelations() {
+      try {
+        const res = await studioApi.listEntries(relationCollection ?? "", { limit: 100 });
+        if (active) {
+          setRelationOptions(
+            res.entries.map((entry) => ({
+              value: entry.id,
+              label: `${entry.title} (/${entry.slug})`,
+            })),
+          );
+        }
+      } catch {
+        // ignore if collection is empty
+      }
+    }
+    void loadRelations();
     return () => {
       active = false;
     };
@@ -94,19 +128,50 @@ export function FieldRenderer({
           checked={Boolean(value)}
           onCheckedChange={(next) => onChange(next)}
         />
-        {error ? <p className="text-xs font-medium text-terracotta-600">{error}</p> : null}
+        {error ? <p className="text-terracotta-600 text-xs font-medium">{error}</p> : null}
       </div>
     );
   }
 
+  const stringValue = typeof value === "string" ? value : "";
+  const mediaValue = isMediaReference(value) ? value : null;
+  const tagList = Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === "string")
+    : [];
+
+  const appendMarkdownSnippet = (snippet: string) => {
+    const separator = stringValue.length > 0 && !stringValue.endsWith("\n") ? "\n" : "";
+    onChange(`${stringValue}${separator}${snippet}`);
+  };
+
+  const addTag = (raw: string) => {
+    const cleaned = raw.trim().toLowerCase();
+    if (!cleaned || tagList.includes(cleaned)) {
+      setTagDraft("");
+      return;
+    }
+    onChange([...tagList, cleaned]);
+    setTagDraft("");
+  };
+
+  const isRequired = field.required === true || (field.kind === "slug" && field.required !== false);
+  const stats = field.kind === "richText" ? countWords(stringValue) : null;
+
   return (
-    <Field name={name} invalid={Boolean(error)}>
-      <FieldLabel required={field.required}>{field.label}</FieldLabel>
+    <Field name={name} invalid={Boolean(error || jsonSyntaxError)}>
+      <div className="flex items-center justify-between gap-2">
+        <FieldLabel required={isRequired}>{field.label}</FieldLabel>
+        {stats ? (
+          <span className="text-ink-400 font-mono text-[11px]">
+            {stats.words} words · ~{stats.minutes} min read
+          </span>
+        ) : null}
+      </div>
 
       {field.kind === "text" ? (
         <Input
           placeholder={field.placeholder}
-          value={typeof value === "string" ? value : ""}
+          value={stringValue}
           onValueChange={(next) => onChange(next)}
         />
       ) : null}
@@ -114,13 +179,13 @@ export function FieldRenderer({
       {field.kind === "slug" ? (
         <div className="flex items-center gap-2">
           <div className="relative flex-1">
-            <span className="pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 font-mono text-xs text-ink-400">
+            <span className="text-ink-400 pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 font-mono text-xs">
               /
             </span>
             <Input
               className="pl-7 font-mono text-xs"
               placeholder={field.placeholder}
-              value={typeof value === "string" ? value : ""}
+              value={stringValue}
               onValueChange={(next) => onChange(next)}
             />
           </div>
@@ -129,7 +194,7 @@ export function FieldRenderer({
             size="sm"
             className="h-10 shrink-0"
             onClick={() => {
-              const sourceKey = (field.meta?.from as string | undefined) ?? "title";
+              const sourceKey = field.meta?.from ?? "title";
               const sourceVal = allValues[sourceKey];
               if (typeof sourceVal === "string" && sourceVal.trim() !== "") {
                 onChange(slugify(sourceVal));
@@ -144,9 +209,9 @@ export function FieldRenderer({
 
       {field.kind === "textarea" ? (
         <Textarea
-          rows={typeof field.meta?.rows === "number" ? field.meta.rows : 3}
+          rows={field.meta?.rows ?? 3}
           placeholder={field.placeholder}
-          value={typeof value === "string" ? value : ""}
+          value={stringValue}
           onValueChange={(next) => onChange(next)}
         />
       ) : null}
@@ -158,15 +223,76 @@ export function FieldRenderer({
           items={[
             {
               value: "write",
-              label: "Write (Markdown)",
+              label: "Write",
               content: (
-                <Textarea
-                  rows={14}
-                  className="font-mono text-[13px] leading-6"
-                  placeholder={field.placeholder}
-                  value={typeof value === "string" ? value : ""}
-                  onValueChange={(next) => onChange(next)}
-                />
+                <div className="border-linen-300 overflow-hidden rounded-xl border bg-white focus-within:border-indigo-500 focus-within:ring-3 focus-within:ring-indigo-500/15">
+                  <div
+                    role="toolbar"
+                    aria-label="Markdown formatting"
+                    className="border-linen-200 bg-linen-50/90 flex flex-wrap items-center gap-1 border-b px-2.5 py-1.5"
+                  >
+                    {[
+                      {
+                        label: "Heading 2",
+                        icon: <Heading2Icon className="h-3.5 w-3.5" />,
+                        snippet: "## Section heading\n",
+                      },
+                      {
+                        label: "Heading 3",
+                        icon: <Heading3Icon className="h-3.5 w-3.5" />,
+                        snippet: "### Subheading\n",
+                      },
+                      {
+                        label: "Bold",
+                        icon: <BoldIcon className="h-3.5 w-3.5" />,
+                        snippet: "**bold text**",
+                      },
+                      {
+                        label: "Italic",
+                        icon: <ItalicIcon className="h-3.5 w-3.5" />,
+                        snippet: "*emphasized text*",
+                      },
+                      {
+                        label: "Inline code",
+                        icon: <CodeIcon className="h-3.5 w-3.5" />,
+                        snippet: "`code`",
+                      },
+                      {
+                        label: "Bullet list",
+                        icon: <ListIcon className="h-3.5 w-3.5" />,
+                        snippet: "- List item\n",
+                      },
+                      {
+                        label: "Pull quote",
+                        icon: <QuoteIcon className="h-3.5 w-3.5" />,
+                        snippet: "> Pull quote\n",
+                      },
+                      {
+                        label: "Link",
+                        icon: <Link2Icon className="h-3.5 w-3.5" />,
+                        snippet: "[link label](https://example.com)",
+                      },
+                    ].map((tool) => (
+                      <button
+                        key={tool.label}
+                        type="button"
+                        title={tool.label}
+                        aria-label={tool.label}
+                        onClick={() => appendMarkdownSnippet(tool.snippet)}
+                        className="text-ink-600 hover:bg-linen-200/80 hover:text-ink-950 cursor-pointer rounded-lg p-1.5 transition-colors"
+                      >
+                        {tool.icon}
+                      </button>
+                    ))}
+                  </div>
+                  <Textarea
+                    rows={14}
+                    className="rounded-none border-0 font-mono text-[13px] leading-6 focus:ring-0"
+                    placeholder={field.placeholder}
+                    value={stringValue}
+                    onValueChange={(next) => onChange(next)}
+                  />
+                </div>
               ),
             },
             {
@@ -174,11 +300,11 @@ export function FieldRenderer({
               label: "Editorial Preview",
               content: (
                 <div
-                  className="min-h-60 rounded-xl border border-linen-200 bg-linen-50/70 p-5 text-sm text-ink-800"
+                  className="border-linen-200 bg-linen-50/70 text-ink-800 min-h-60 rounded-xl border p-6 text-sm"
                   dangerouslySetInnerHTML={{
                     __html:
-                      typeof value === "string" && value.trim() !== ""
-                        ? `<p class="leading-relaxed">${renderMarkdownPreview(value)}</p>`
+                      stringValue.trim() !== ""
+                        ? `<p class="leading-relaxed">${renderMarkdownPreview(stringValue)}</p>`
                         : '<p class="text-ink-400 italic">Nothing written yet…</p>',
                   }}
                 />
@@ -192,7 +318,7 @@ export function FieldRenderer({
         <Input
           type="number"
           placeholder={field.placeholder}
-          value={value !== null && value !== undefined ? String(value) : ""}
+          value={typeof value === "number" ? String(value) : ""}
           onValueChange={(next) => onChange(next === "" ? null : Number(next))}
         />
       ) : null}
@@ -200,7 +326,7 @@ export function FieldRenderer({
       {field.kind === "date" ? (
         <Input
           type="date"
-          value={typeof value === "string" ? value.slice(0, 10) : ""}
+          value={stringValue.slice(0, 10)}
           onValueChange={(next) => onChange(next)}
         />
       ) : null}
@@ -209,8 +335,8 @@ export function FieldRenderer({
         <SelectField
           aria-label={field.label}
           placeholder={field.placeholder ?? `Select ${field.label.toLowerCase()}`}
-          options={(field.meta?.options as SelectOption[] | undefined) ?? []}
-          value={typeof value === "string" ? value : null}
+          options={field.meta?.options ?? []}
+          value={stringValue || null}
           onValueChange={(next) => onChange(next)}
         />
       ) : null}
@@ -220,24 +346,51 @@ export function FieldRenderer({
           aria-label={field.label}
           placeholder={`Link ${relationCollection ?? "entry"}`}
           options={relationOptions}
-          value={typeof value === "string" ? value : null}
+          value={stringValue || null}
           onValueChange={(next) => onChange(next)}
         />
       ) : null}
 
       {field.kind === "tags" ? (
-        <Input
-          placeholder={field.placeholder ?? "tag-one, tag-two"}
-          value={Array.isArray(value) ? value.join(", ") : typeof value === "string" ? value : ""}
-          onValueChange={(next) =>
-            onChange(
-              next
-                .split(",")
-                .map((item) => item.trim())
-                .filter(Boolean),
-            )
-          }
-        />
+        <div className="space-y-2.5">
+          <Input
+            placeholder={field.placeholder ?? "Type a tag and press Enter…"}
+            value={tagDraft}
+            onValueChange={(next) => {
+              if (next.endsWith(",")) {
+                addTag(next.slice(0, -1));
+              } else {
+                setTagDraft(next);
+              }
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                addTag(tagDraft);
+              }
+            }}
+          />
+          {tagList.length > 0 ? (
+            <div className="flex flex-wrap gap-1.5">
+              {tagList.map((tag) => (
+                <span
+                  key={tag}
+                  className="border-linen-300 bg-linen-100 text-ink-800 inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium"
+                >
+                  <span>#{tag}</span>
+                  <button
+                    type="button"
+                    aria-label={`Remove tag ${tag}`}
+                    onClick={() => onChange(tagList.filter((t) => t !== tag))}
+                    className="text-ink-400 hover:text-ink-900 cursor-pointer rounded-full p-0.5"
+                  >
+                    <XIcon className="h-3 w-3" aria-hidden="true" />
+                  </button>
+                </span>
+              ))}
+            </div>
+          ) : null}
+        </div>
       ) : null}
 
       {field.kind === "json" ? (
@@ -248,10 +401,15 @@ export function FieldRenderer({
           onValueChange={(next) => {
             setJsonText(next);
             try {
-              onChange(JSON.parse(next));
+              const parsed: unknown = JSON.parse(next);
+              if (isJsonObject(parsed)) {
+                setJsonSyntaxError(null);
+                onChange(parsed);
+              } else {
+                setJsonSyntaxError("Must be a JSON object.");
+              }
             } catch {
-              // keep raw string so validation can highlight if saved while invalid
-              onChange(next);
+              setJsonSyntaxError("Invalid JSON syntax.");
             }
           }}
         />
@@ -259,24 +417,22 @@ export function FieldRenderer({
 
       {field.kind === "media" ? (
         <>
-          {value && typeof value === "object" && "url" in value ? (
-            <div className="flex items-center gap-4 rounded-xl border border-linen-200 bg-linen-50/70 p-3">
+          {mediaValue ? (
+            <div className="border-linen-200 bg-linen-50/70 flex items-center gap-4 rounded-xl border p-3">
               <img
-                src={resolveMediaUrl((value as MediaReference).url, {
+                src={resolveMediaUrl(mediaValue.url, {
                   width: 240,
                   fit: "cover",
                   format: "auto",
                 })}
-                alt={(value as MediaReference).alt ?? ""}
-                className="h-18 w-24 rounded-lg object-cover ring-1 ring-linen-200"
+                alt={mediaValue.alt ?? ""}
+                className="ring-linen-200 h-18 w-24 rounded-lg object-cover ring-1"
               />
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium text-ink-900">
-                  {(value as MediaReference).alt || (value as MediaReference).id}
+                <p className="text-ink-900 truncate text-sm font-medium">
+                  {mediaValue.alt || mediaValue.id}
                 </p>
-                <p className="truncate font-mono text-xs text-ink-500">
-                  {(value as MediaReference).url}
-                </p>
+                <p className="text-ink-500 truncate font-mono text-xs">{mediaValue.url}</p>
                 <div className="mt-2 flex items-center gap-2">
                   <Button size="sm" variant="secondary" onClick={() => setMediaPickerOpen(true)}>
                     Replace
@@ -292,7 +448,7 @@ export function FieldRenderer({
             <button
               type="button"
               onClick={() => setMediaPickerOpen(true)}
-              className="flex items-center justify-center gap-2.5 rounded-xl border border-dashed border-linen-300 bg-linen-50/60 px-4 py-7 text-sm font-medium text-ink-600 transition-colors hover:border-indigo-500 hover:bg-indigo-50/40 hover:text-indigo-700 cursor-pointer"
+              className="border-linen-300 bg-linen-50/60 text-ink-600 flex cursor-pointer items-center justify-center gap-2.5 rounded-xl border border-dashed px-4 py-7 text-sm font-medium transition-colors hover:border-indigo-500 hover:bg-indigo-50/40 hover:text-indigo-700"
             >
               <ImageIcon className="h-4 w-4" aria-hidden="true" />
               <span>Choose or upload image</span>
@@ -307,7 +463,7 @@ export function FieldRenderer({
       ) : null}
 
       {field.description ? <FieldDescription>{field.description}</FieldDescription> : null}
-      {error ? <FieldError>{error}</FieldError> : null}
+      {error || jsonSyntaxError ? <FieldError>{error ?? jsonSyntaxError}</FieldError> : null}
     </Field>
   );
 }

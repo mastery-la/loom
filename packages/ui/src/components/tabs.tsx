@@ -1,22 +1,18 @@
-import {
-  Tabs,
-  TabsIndicator,
-  TabsList,
-  TabsPanel,
-  TabsTab,
-} from "@ui-sdk/react/tabs";
-import type * as React from "react";
+import { Tabs, TabsIndicator, TabsList, TabsPanel, TabsTab } from "@ui-sdk/react/tabs";
+
 import { cn } from "../cn.ts";
+
+import type { ReactNode } from "react";
 
 export interface TabItem {
   readonly value: string;
   readonly label: string;
   readonly badge?: string | number;
-  readonly content: React.ReactNode;
+  readonly content: ReactNode;
 }
 
 export interface LoomTabsProps {
-  readonly items: readonly TabItem[];
+  readonly items: ReadonlyArray<TabItem>;
   readonly value?: string;
   readonly defaultValue?: string;
   readonly onValueChange?: (value: string) => void;
@@ -37,7 +33,9 @@ export function LoomTabs({
       value={value}
       defaultValue={defaultValue ?? items[0]?.value}
       onValueChange={(next) => {
-        if (next) onValueChange?.(next);
+        if (next) {
+          onValueChange?.(next);
+        }
       }}
       className={cn("space-y-4", className)}
     >
@@ -47,7 +45,7 @@ export function LoomTabs({
             <span className="inline-flex items-center gap-1.5">
               {item.label}
               {item.badge !== undefined ? (
-                <span className="rounded-full bg-linen-300/70 px-1.5 py-0.5 text-[10px] font-semibold text-ink-700">
+                <span className="bg-linen-300/70 text-ink-700 rounded-full px-1.5 py-0.5 text-[10px] font-semibold">
                   {item.badge}
                 </span>
               ) : null}

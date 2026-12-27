@@ -1,10 +1,13 @@
-import { loomConfig, type FieldDefinition, type GlobalDefinition } from "@loom/schema";
-import { Button, Card, PageHeader, loomToast } from "@loom/ui";
+import { getGlobalDefinition } from "@loom/schema";
+import { Badge, Button, Card, Kbd, PageHeader, Skeleton, loomToast } from "@loom/ui";
 import { createFileRoute } from "@tanstack/react-router";
 import { SaveIcon } from "lucide-react";
-import * as React from "react";
+import { useCallback, useEffect, useState } from "react";
+
 import { FieldRenderer } from "../components/field-renderer.tsx";
-import { StudioApiError, studioApi } from "../lib/api.ts";
+import { isStudioApiError, studioApi } from "../lib/api.ts";
+
+import type { EntryData } from "@loom/schema";
 
 export const Route = createFileRoute("/globals/$slug")({
   component: GlobalEditorPage,
@@ -12,60 +15,84 @@ export const Route = createFileRoute("/globals/$slug")({
 
 function GlobalEditorPage() {
   const { slug } = Route.useParams();
-  const def = (loomConfig.globals as unknown as Record<string, GlobalDefinition>)[slug];
+  const def = getGlobalDefinition(slug);
 
-  const [values, setValues] = React.useState<Record<string, unknown>>({});
-  const [fieldErrors, setFieldErrors] = React.useState<Record<string, string>>({});
-  const [loading, setLoading] = React.useState(true);
-  const [saving, setSaving] = React.useState(false);
+  const [values, setValues] = useState<EntryData>({});
+  const [dirty, setDirty] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
 
-  React.useEffect(() => {
+  useEffect(() => {
     let active = true;
-    setLoading(true);
-    void studioApi
-      .getGlobal(slug)
-      .then((res) => {
-        if (active) setValues({ ...res.global.data });
-      })
-      .catch(() => {
-        if (active) setValues({});
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+    async function load() {
+      try {
+        const res = await studioApi.getGlobal(slug);
+        if (active) {
+          setValues({ ...res.global.data });
+          setDirty(false);
+        }
+      } catch {
+        if (active) {
+          setValues({});
+        }
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    }
+    void load();
     return () => {
       active = false;
     };
   }, [slug]);
 
-  if (!def) {
-    return (
-      <Card className="p-8 text-center">
-        <p className="font-serif text-xl text-ink-950">Global “{slug}” not found.</p>
-      </Card>
-    );
-  }
-
-  const handleSave = async () => {
+  const handleSave = useCallback(async () => {
+    if (!def) {
+      return;
+    }
     setSaving(true);
     setFieldErrors({});
     try {
       const res = await studioApi.saveGlobal(def.slug, values);
       setValues({ ...res.global.data });
+      setDirty(false);
       loomToast(`${def.label} saved`);
-    } catch (err) {
-      if (err instanceof StudioApiError && err.fields) {
-        setFieldErrors(err.fields);
+    } catch (error) {
+      if (isStudioApiError(error) && error.fields) {
+        setFieldErrors(error.fields);
       }
       loomToast("Could not save global", {
-        description: err instanceof Error ? err.message : "Validation failed",
+        description: error instanceof Error ? error.message : "Validation failed",
       });
     } finally {
       setSaving(false);
     }
-  };
+  }, [def, values]);
 
-  const fields = Object.entries(def.fields) as [string, FieldDefinition][];
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
+        event.preventDefault();
+        if (!saving && !loading && def) {
+          void handleSave();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [def, handleSave, loading, saving]);
+
+  if (!def) {
+    return (
+      <Card className="p-8 text-center">
+        <p className="text-ink-950 font-serif text-xl">Global “{slug}” not found.</p>
+      </Card>
+    );
+  }
+
+  const fields = Object.entries(def.fields);
 
   return (
     <div className="space-y-6">
@@ -74,15 +101,23 @@ function GlobalEditorPage() {
         title={def.label}
         description={def.description}
         actions={
-          <Button variant="solid" disabled={saving || loading} onClick={handleSave}>
-            <SaveIcon className="h-4 w-4" aria-hidden="true" />
-            {saving ? "Saving…" : "Save Changes"}
-          </Button>
+          <div className="flex items-center gap-2.5">
+            {dirty ? <Badge tone="ochre">Unsaved changes</Badge> : null}
+            <Button variant="solid" disabled={saving || loading} onClick={handleSave}>
+              <SaveIcon className="h-4 w-4" aria-hidden="true" />
+              <span>{saving ? "Saving…" : "Save Changes"}</span>
+              <Kbd className="border-indigo-500/40 bg-indigo-700/60 text-white">⌘S</Kbd>
+            </Button>
+          </div>
         }
       />
 
       {loading ? (
-        <Card className="p-10 text-center text-sm text-ink-500">Loading {def.label}…</Card>
+        <Card className="space-y-5 p-8">
+          <Skeleton className="h-10 w-full" />
+          <Skeleton className="h-10 w-full" />
+          <Skeleton className="h-24 w-full" />
+        </Card>
       ) : (
         <Card className="space-y-6 p-6 sm:p-8">
           {fields.map(([name, field]) => (
@@ -93,7 +128,10 @@ function GlobalEditorPage() {
               value={values[name]}
               allValues={values}
               error={fieldErrors[name]}
-              onChange={(next) => setValues((prev) => ({ ...prev, [name]: next }))}
+              onChange={(next) => {
+                setValues((prev) => ({ ...prev, [name]: next }));
+                setDirty(true);
+              }}
             />
           ))}
         </Card>

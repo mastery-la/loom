@@ -6,13 +6,12 @@ import {
 } from "@ui-sdk/react/field";
 import { Input as UISDKInput } from "@ui-sdk/react/input";
 import { Textarea as UISDKTextarea } from "@ui-sdk/react/textarea";
-import type * as React from "react";
+
 import { cn } from "../cn.ts";
 
-export function Field({
-  className,
-  ...props
-}: React.ComponentProps<typeof UISDKField>) {
+import type { ComponentProps, ReactNode } from "react";
+
+export function Field({ className, ...props }: ComponentProps<typeof UISDKField>) {
   return <UISDKField className={cn("flex flex-col gap-1.5", className)} {...props} />;
 }
 
@@ -21,17 +20,17 @@ export function FieldLabel({
   required,
   children,
   ...props
-}: Omit<React.ComponentProps<typeof UISDKFieldLabel>, "children"> & {
+}: Omit<ComponentProps<typeof UISDKFieldLabel>, "children"> & {
   readonly required?: boolean;
-  readonly children?: React.ReactNode;
+  readonly children?: ReactNode;
 }) {
   return (
     <UISDKFieldLabel
-      className={cn("text-xs font-semibold tracking-wide text-ink-700", className)}
+      className={cn("text-ink-700 text-xs font-semibold tracking-wide", className)}
       {...props}
     >
       {children}
-      {required ? <span className="ml-1 text-terracotta-600">*</span> : null}
+      {required ? <span className="text-terracotta-600 ml-1">*</span> : null}
     </UISDKFieldLabel>
   );
 }
@@ -39,22 +38,19 @@ export function FieldLabel({
 export function FieldDescription({
   className,
   ...props
-}: React.ComponentProps<typeof UISDKFieldDescription>) {
+}: ComponentProps<typeof UISDKFieldDescription>) {
   return (
     <UISDKFieldDescription
-      className={cn("text-xs leading-relaxed text-ink-500", className)}
+      className={cn("text-ink-500 text-xs leading-relaxed", className)}
       {...props}
     />
   );
 }
 
-export function FieldError({
-  className,
-  ...props
-}: React.ComponentProps<typeof UISDKFieldError>) {
+export function FieldError({ className, ...props }: ComponentProps<typeof UISDKFieldError>) {
   return (
     <UISDKFieldError
-      className={cn("text-xs font-medium text-terracotta-600", className)}
+      className={cn("text-terracotta-600 text-xs font-medium", className)}
       {...props}
     />
   );
@@ -65,20 +61,14 @@ const controlBase =
   "focus:border-indigo-500 focus:outline-none focus:ring-3 focus:ring-indigo-500/15 " +
   "disabled:bg-linen-100 disabled:text-ink-400 disabled:cursor-not-allowed";
 
-export function Input({
-  className,
-  ...props
-}: React.ComponentProps<typeof UISDKInput>) {
+export function Input({ className, ...props }: ComponentProps<typeof UISDKInput>) {
   return <UISDKInput className={cn(controlBase, "h-10", className)} {...props} />;
 }
 
-export function Textarea({
-  className,
-  ...props
-}: React.ComponentProps<typeof UISDKTextarea>) {
+export function Textarea({ className, ...props }: ComponentProps<typeof UISDKTextarea>) {
   return (
     <UISDKTextarea
-      className={cn(controlBase, "min-h-24 py-2.5 leading-relaxed resize-y", className)}
+      className={cn(controlBase, "min-h-24 resize-y py-2.5 leading-relaxed", className)}
       {...props}
     />
   );

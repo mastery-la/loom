@@ -1,10 +1,13 @@
 import { apiKeys } from "@loom/db";
-import type { ApiKeySummary } from "@loom/schema";
 import { desc, eq, isNull } from "drizzle-orm";
 import { Context, Effect, Layer } from "effect";
-import { LoomEnv } from "../env.ts";
-import { DatabaseError, NotFoundError, ValidationError } from "../errors.ts";
+
+import { NotFoundError, ValidationError } from "../errors.ts";
 import { Database } from "./database.ts";
+
+import type { LoomEnv } from "../env.ts";
+import type { DatabaseError } from "../errors.ts";
+import type { ApiKeySummary } from "@loom/schema";
 
 async function sha256Hex(value: string): Promise<string> {
   const bytes = new TextEncoder().encode(value);
@@ -23,10 +26,10 @@ function generateSecretKey(): { readonly raw: string; readonly prefix: string } 
 export class ApiKeyService extends Context.Service<
   ApiKeyService,
   {
-    readonly list: () => Effect.Effect<ApiKeySummary[], DatabaseError, LoomEnv>;
+    readonly list: () => Effect.Effect<Array<ApiKeySummary>, DatabaseError, LoomEnv>;
     readonly create: (input: {
       readonly name: string;
-      readonly scopes?: readonly string[];
+      readonly scopes?: ReadonlyArray<string>;
       readonly actorId?: string | null;
     }) => Effect.Effect<
       { readonly key: ApiKeySummary; readonly secret: string },
@@ -36,7 +39,11 @@ export class ApiKeyService extends Context.Service<
     readonly revoke: (id: string) => Effect.Effect<void, NotFoundError | DatabaseError, LoomEnv>;
     readonly verify: (
       rawKey: string,
-    ) => Effect.Effect<{ readonly id: string; readonly scopes: readonly string[] } | null, DatabaseError, LoomEnv>;
+    ) => Effect.Effect<
+      { readonly id: string; readonly scopes: ReadonlyArray<string> } | null,
+      DatabaseError,
+      LoomEnv
+    >;
   }
 >()("loom/api/services/ApiKeyService") {
   static readonly layer = Layer.effect(
@@ -62,7 +69,7 @@ export class ApiKeyService extends Context.Service<
 
       const create = Effect.fn("ApiKeyService.create")(function* (input: {
         readonly name: string;
-        readonly scopes?: readonly string[];
+        readonly scopes?: ReadonlyArray<string>;
         readonly actorId?: string | null;
       }) {
         const name = input.name.trim();
@@ -129,14 +136,12 @@ export class ApiKeyService extends Context.Service<
       const verify = Effect.fn("ApiKeyService.verify")(function* (rawKey: string) {
         const keyHash = yield* Effect.promise(() => sha256Hex(rawKey.trim()));
         const rows = yield* database.query("apiKeys.verify", (db) =>
-          db
-            .select()
-            .from(apiKeys)
-            .where(eq(apiKeys.keyHash, keyHash))
-            .limit(1),
+          db.select().from(apiKeys).where(eq(apiKeys.keyHash, keyHash)).limit(1),
         );
         const match = rows[0];
-        if (!match || match.revokedAt) return null;
+        if (!match || match.revokedAt) {
+          return null;
+        }
         if (match.expiresAt && new Date(match.expiresAt).getTime() < Date.now()) {
           return null;
         }

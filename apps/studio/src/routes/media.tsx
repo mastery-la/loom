@@ -1,4 +1,3 @@
-import type { MediaAsset } from "@loom/schema";
 import {
   Badge,
   Button,
@@ -8,68 +7,83 @@ import {
   Field,
   FieldLabel,
   Input,
+  MediaGridSkeleton,
   ModalDialog,
   PageHeader,
+  cn,
   loomToast,
 } from "@loom/ui";
 import { createFileRoute } from "@tanstack/react-router";
-import {
-  CopyIcon,
-  ImageIcon,
-  SearchIcon,
-  Trash2Icon,
-  UploadCloudIcon,
-} from "lucide-react";
-import * as React from "react";
+import { CopyIcon, ImageIcon, SearchIcon, Trash2Icon, UploadCloudIcon } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+
 import { resolveMediaUrl, studioApi } from "../lib/api.ts";
+
+import type { MediaAsset } from "@loom/schema";
 
 export const Route = createFileRoute("/media")({
   component: MediaLibraryPage,
 });
 
 function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  if (bytes < 1024) {
+    return `${bytes} B`;
+  }
+  if (bytes < 1024 * 1024) {
+    return `${(bytes / 1024).toFixed(1)} KB`;
+  }
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
 }
 
 function MediaLibraryPage() {
-  const [assets, setAssets] = React.useState<MediaAsset[]>([]);
-  const [search, setSearch] = React.useState("");
-  const [loading, setLoading] = React.useState(true);
-  const [uploading, setUploading] = React.useState(false);
-  const [selected, setSelected] = React.useState<MediaAsset | null>(null);
-  const [altDraft, setAltDraft] = React.useState("");
-  const fileInputRef = React.useRef<HTMLInputElement>(null);
+  const [assets, setAssets] = useState<Array<MediaAsset>>([]);
+  const [search, setSearch] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [uploading, setUploading] = useState(false);
+  const [dragActive, setDragActive] = useState(false);
+  const [selected, setSelected] = useState<MediaAsset | null>(null);
+  const [altDraft, setAltDraft] = useState("");
+  const [reloadTick, setReloadTick] = useState(0);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const load = React.useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await studioApi.listMedia(search.trim() || undefined);
-      setAssets(res.assets);
-    } catch {
-      setAssets([]);
-    } finally {
-      setLoading(false);
+  useEffect(() => {
+    let cancelled = false;
+    async function load() {
+      try {
+        const res = await studioApi.listMedia(search.trim() || undefined);
+        if (!cancelled) {
+          setAssets(res.assets);
+        }
+      } catch {
+        if (!cancelled) {
+          setAssets([]);
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
     }
-  }, [search]);
-
-  React.useEffect(() => {
     void load();
-  }, [load]);
+    return () => {
+      cancelled = true;
+    };
+  }, [search, reloadTick]);
 
   const handleUploadFiles = async (files: FileList | null) => {
-    if (!files || files.length === 0) return;
+    if (!files || files.length === 0) {
+      return;
+    }
     setUploading(true);
     try {
       for (const file of Array.from(files)) {
         await studioApi.uploadMedia(file);
       }
       loomToast(`Uploaded ${files.length} file${files.length > 1 ? "s" : ""} to Cloudflare R2`);
-      await load();
-    } catch (err) {
+      setReloadTick((n) => n + 1);
+    } catch (error) {
       loomToast("Upload failed", {
-        description: err instanceof Error ? err.message : "Could not upload media",
+        description: error instanceof Error ? error.message : "Could not upload media",
       });
     } finally {
       setUploading(false);
@@ -77,15 +91,17 @@ function MediaLibraryPage() {
   };
 
   const handleSaveAlt = async () => {
-    if (!selected) return;
+    if (!selected) {
+      return;
+    }
     try {
       const res = await studioApi.updateMedia(selected.id, { alt: altDraft });
       setSelected(res.asset);
       setAssets((prev) => prev.map((a) => (a.id === res.asset.id ? res.asset : a)));
       loomToast("Media metadata updated");
-    } catch (err) {
+    } catch (error) {
       loomToast("Update failed", {
-        description: err instanceof Error ? err.message : "Could not save alt text",
+        description: error instanceof Error ? error.message : "Could not save alt text",
       });
     }
   };
@@ -96,9 +112,9 @@ function MediaLibraryPage() {
       setSelected(null);
       setAssets((prev) => prev.filter((a) => a.id !== id));
       loomToast("Asset deleted from R2");
-    } catch (err) {
+    } catch (error) {
       loomToast("Delete failed", {
-        description: err instanceof Error ? err.message : "Could not delete asset",
+        description: error instanceof Error ? error.message : "Could not delete asset",
       });
     }
   };
@@ -134,10 +150,10 @@ function MediaLibraryPage() {
         }
       />
 
-      {/* Dropzone + Search */}
+      {/* Search + Count */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative w-full sm:w-80">
-          <SearchIcon className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-ink-400" />
+          <SearchIcon className="text-ink-400 pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2" />
           <Input
             placeholder="Search media by filename or alt text…"
             className="pl-9"
@@ -150,31 +166,43 @@ function MediaLibraryPage() {
 
       {/* Drag & Drop Zone */}
       <div
-        onDragOver={(e) => e.preventDefault()}
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragActive(true);
+        }}
+        onDragLeave={() => setDragActive(false)}
         onDrop={(e) => {
           e.preventDefault();
+          setDragActive(false);
           void handleUploadFiles(e.dataTransfer.files);
         }}
-        className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-linen-300 bg-linen-50/70 px-6 py-8 text-center transition-colors hover:border-indigo-500"
+        className={cn(
+          "flex flex-col items-center justify-center rounded-2xl border border-dashed px-6 py-8 text-center transition-all",
+          dragActive
+            ? "border-indigo-600 bg-indigo-50/70 ring-4 ring-indigo-500/10"
+            : "border-linen-300 bg-linen-50/70 hover:border-indigo-500",
+        )}
       >
-        <UploadCloudIcon className="mb-2 h-6 w-6 text-indigo-600" aria-hidden="true" />
-        <p className="text-sm font-medium text-ink-900">
+        <div className="ring-linen-200 mb-2.5 flex h-11 w-11 items-center justify-center rounded-2xl bg-white text-indigo-600 shadow-2xs ring-1">
+          <UploadCloudIcon className="h-5 w-5" aria-hidden="true" />
+        </div>
+        <p className="text-ink-900 text-sm font-medium">
           Drag and drop images here, or{" "}
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="font-semibold text-indigo-600 underline-offset-2 hover:underline cursor-pointer"
+            className="cursor-pointer font-semibold text-indigo-600 underline-offset-2 hover:underline"
           >
             browse your computer
           </button>
         </p>
-        <p className="mt-1 text-xs text-ink-500">
+        <p className="text-ink-500 mt-1 text-xs">
           Up to 25 MB per file · Automatic dimension detection & AVIF/WebP delivery
         </p>
       </div>
 
       {loading ? (
-        <Card className="p-10 text-center text-sm text-ink-500">Loading media library…</Card>
+        <MediaGridSkeleton count={8} />
       ) : assets.length === 0 ? (
         <EmptyState
           icon={<ImageIcon className="h-5 w-5" />}
@@ -190,9 +218,9 @@ function MediaLibraryPage() {
                 setSelected(asset);
                 setAltDraft(asset.alt);
               }}
-              className="group overflow-hidden transition-all hover:border-indigo-500 hover:shadow-sm cursor-pointer"
+              className="group cursor-pointer overflow-hidden transition-all hover:border-indigo-500 hover:shadow-sm"
             >
-              <div className="aspect-4/3 overflow-hidden bg-linen-200">
+              <div className="bg-linen-200 aspect-4/3 overflow-hidden">
                 {asset.mimeType.startsWith("image/") ? (
                   <img
                     src={resolveMediaUrl(asset.url, { width: 480, fit: "cover", format: "auto" })}
@@ -200,14 +228,14 @@ function MediaLibraryPage() {
                     className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                   />
                 ) : (
-                  <div className="flex h-full items-center justify-center font-mono text-xs text-ink-500">
+                  <div className="text-ink-500 flex h-full items-center justify-center font-mono text-xs">
                     {asset.mimeType}
                   </div>
                 )}
               </div>
               <div className="space-y-1 p-3">
-                <p className="truncate text-xs font-semibold text-ink-900">{asset.filename}</p>
-                <p className="text-[11px] text-ink-500">
+                <p className="text-ink-900 truncate text-xs font-semibold">{asset.filename}</p>
+                <p className="text-ink-500 text-[11px]">
                   {formatBytes(asset.size)}
                   {asset.width && asset.height ? ` · ${asset.width}×${asset.height}` : ""}
                 </p>
@@ -221,7 +249,9 @@ function MediaLibraryPage() {
       <ModalDialog
         open={Boolean(selected)}
         onOpenChange={(open) => {
-          if (!open) setSelected(null);
+          if (!open) {
+            setSelected(null);
+          }
         }}
         title={selected?.filename ?? "Asset Details"}
         description="Inspect dimensions, update accessibility alt text, or copy an optimized Cloudflare Images URL."
@@ -229,7 +259,7 @@ function MediaLibraryPage() {
         {selected ? (
           <div className="space-y-5">
             {selected.mimeType.startsWith("image/") ? (
-              <div className="overflow-hidden rounded-xl border border-linen-200 bg-linen-100">
+              <div className="border-linen-200 bg-linen-100 overflow-hidden rounded-xl border">
                 <img
                   src={resolveMediaUrl(selected.url, { width: 960, format: "auto" })}
                   alt={selected.alt || selected.filename}
@@ -238,7 +268,7 @@ function MediaLibraryPage() {
               </div>
             ) : null}
 
-            <div className="flex flex-wrap items-center gap-2 text-xs text-ink-600">
+            <div className="text-ink-600 flex flex-wrap items-center gap-2 text-xs">
               <Badge tone="neutral">{selected.mimeType}</Badge>
               <Badge tone="neutral">{formatBytes(selected.size)}</Badge>
               {selected.width && selected.height ? (
@@ -257,7 +287,7 @@ function MediaLibraryPage() {
               />
             </Field>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-linen-200 pt-4">
+            <div className="border-linen-200 flex flex-wrap items-center justify-between gap-2 border-t pt-4">
               <div className="flex items-center gap-2">
                 <Button
                   size="sm"
@@ -277,7 +307,11 @@ function MediaLibraryPage() {
                   confirmLabel="Delete asset"
                   onConfirm={() => handleDelete(selected.id)}
                   trigger={
-                    <Button size="sm" variant="ghost" className="text-terracotta-600 hover:bg-terracotta-100">
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="text-terracotta-600 hover:bg-terracotta-100"
+                    >
                       <Trash2Icon className="h-3.5 w-3.5" aria-hidden="true" />
                       Delete
                     </Button>

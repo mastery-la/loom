@@ -3,9 +3,12 @@ import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { emailOTP } from "better-auth/plugins";
 import { Context, Effect, Layer } from "effect";
-import { LoomEnv, type LoomWorkerEnv } from "../env.ts";
+
+import { LoomEnv } from "../env.ts";
 import { ForbiddenError, UnauthorizedError } from "../errors.ts";
 import { EmailService } from "./email.ts";
+
+import type { LoomWorkerEnv } from "../env.ts";
 
 export interface AuthenticatedUser {
   readonly id: string;
@@ -16,7 +19,9 @@ export interface AuthenticatedUser {
 }
 
 function parseAllowedEmails(raw: string | undefined): Set<string> | null {
-  if (!raw || raw.trim() === "") return null;
+  if (!raw || raw.trim() === "") {
+    return null;
+  }
   const list = raw
     .split(",")
     .map((e) => e.trim().toLowerCase())
@@ -24,7 +29,7 @@ function parseAllowedEmails(raw: string | undefined): Set<string> | null {
   return list.length > 0 ? new Set(list) : null;
 }
 
-function buildTrustedOrigins(env: LoomWorkerEnv): (request?: Request) => string[] {
+function buildTrustedOrigins(env: LoomWorkerEnv): (request?: Request) => Array<string> {
   const staticOrigins = new Set<string>([
     "http://localhost:*",
     "http://127.0.0.1:*",
@@ -35,7 +40,9 @@ function buildTrustedOrigins(env: LoomWorkerEnv): (request?: Request) => string[
     "http://127.0.0.1:3001",
   ]);
   for (const candidate of [env.LOOM_API_URL, env.LOOM_STUDIO_URL, env.LOOM_WEB_URL]) {
-    if (!candidate) continue;
+    if (!candidate) {
+      continue;
+    }
     try {
       staticOrigins.add(new URL(candidate).origin);
     } catch {
@@ -55,9 +62,7 @@ function buildTrustedOrigins(env: LoomWorkerEnv): (request?: Request) => string[
 export class AuthService extends Context.Service<
   AuthService,
   {
-    readonly handleAuthRequest: (
-      request: Request,
-    ) => Effect.Effect<Response, never, LoomEnv>;
+    readonly handleAuthRequest: (request: Request) => Effect.Effect<Response, never, LoomEnv>;
     readonly getSession: (
       headers: Headers,
     ) => Effect.Effect<AuthenticatedUser | null, never, LoomEnv>;
@@ -149,22 +154,20 @@ export class AuthService extends Context.Service<
           catch: () => null,
         }).pipe(Effect.catch(() => Effect.succeed(null)));
 
-        if (!result?.user) return null;
+        if (!result?.user) {
+          return null;
+        }
 
-        const u = result.user as {
-          id: string;
-          email: string;
-          name: string;
-          role?: string;
-          image?: string | null;
-        };
+        const rawUser = result.user;
+        const role =
+          "role" in rawUser && typeof rawUser.role === "string" ? rawUser.role : "editor";
 
         return {
-          id: u.id,
-          email: u.email,
-          name: u.name,
-          role: u.role ?? "editor",
-          image: u.image ?? null,
+          id: rawUser.id,
+          email: rawUser.email,
+          name: rawUser.name,
+          role,
+          image: rawUser.image ?? null,
         } satisfies AuthenticatedUser;
       });
 

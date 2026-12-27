@@ -1,35 +1,26 @@
 import { apiKeys, entries, entryRevisions, globals, media } from "@loom/db";
 import {
-  loomConfig,
+  getCollectionDefinition,
+  getGlobalDefinition,
+  listCollectionDefinitions,
   slugify,
   validateFieldData,
-  type CollectionDefinition,
-  type CollectionEntry,
-  type EntryRevision,
-  type EntryStatus,
-  type GlobalDefinition,
-  type GlobalRecord,
 } from "@loom/schema";
 import { and, count, desc, eq, like, or } from "drizzle-orm";
 import { Context, Effect, Layer } from "effect";
-import { LoomEnv } from "../env.ts";
-import {
-  ConflictError,
-  DatabaseError,
-  NotFoundError,
-  ValidationError,
-} from "../errors.ts";
+
+import { ConflictError, NotFoundError, ValidationError } from "../errors.ts";
 import { Database } from "./database.ts";
 
-function getCollectionDef(slug: string): CollectionDefinition | null {
-  const all = loomConfig.collections as unknown as Record<string, CollectionDefinition>;
-  return all[slug] ?? null;
-}
-
-function getGlobalDef(slug: string): GlobalDefinition | null {
-  const all = loomConfig.globals as unknown as Record<string, GlobalDefinition>;
-  return all[slug] ?? null;
-}
+import type { LoomEnv } from "../env.ts";
+import type { DatabaseError } from "../errors.ts";
+import type {
+  CollectionEntry,
+  EntryData,
+  EntryRevision,
+  EntryStatus,
+  GlobalRecord,
+} from "@loom/schema";
 
 function mapEntryRow(row: typeof entries.$inferSelect): CollectionEntry {
   return {
@@ -73,7 +64,7 @@ export class ContentService extends Context.Service<
       readonly limit?: number;
       readonly offset?: number;
     }) => Effect.Effect<
-      { readonly entries: CollectionEntry[]; readonly total: number },
+      { readonly entries: Array<CollectionEntry>; readonly total: number },
       NotFoundError | DatabaseError,
       LoomEnv
     >;
@@ -90,7 +81,7 @@ export class ContentService extends Context.Service<
       readonly title?: string;
       readonly slug?: string;
       readonly status?: EntryStatus;
-      readonly data: Record<string, unknown>;
+      readonly data: object;
       readonly actorId?: string | null;
     }) => Effect.Effect<
       CollectionEntry,
@@ -103,7 +94,7 @@ export class ContentService extends Context.Service<
         readonly title?: string;
         readonly slug?: string;
         readonly status?: EntryStatus;
-        readonly data?: Record<string, unknown>;
+        readonly data?: object;
         readonly actorId?: string | null;
       },
     ) => Effect.Effect<
@@ -116,7 +107,7 @@ export class ContentService extends Context.Service<
     ) => Effect.Effect<void, NotFoundError | DatabaseError, LoomEnv>;
     readonly listRevisions: (
       entryId: string,
-    ) => Effect.Effect<EntryRevision[], NotFoundError | DatabaseError, LoomEnv>;
+    ) => Effect.Effect<Array<EntryRevision>, NotFoundError | DatabaseError, LoomEnv>;
     readonly restoreRevision: (
       entryId: string,
       revisionId: string,
@@ -127,7 +118,7 @@ export class ContentService extends Context.Service<
     ) => Effect.Effect<GlobalRecord, NotFoundError | DatabaseError, LoomEnv>;
     readonly upsertGlobal: (
       slug: string,
-      data: Record<string, unknown>,
+      data: object,
       actorId?: string | null,
     ) => Effect.Effect<GlobalRecord, NotFoundError | ValidationError | DatabaseError, LoomEnv>;
     readonly getStats: () => Effect.Effect<WorkspaceStats, DatabaseError, LoomEnv>;
@@ -145,7 +136,7 @@ export class ContentService extends Context.Service<
         readonly limit?: number;
         readonly offset?: number;
       }) {
-        const def = getCollectionDef(input.collection);
+        const def = getCollectionDefinition(input.collection);
         if (!def) {
           return yield* new NotFoundError({
             resource: "collection",
@@ -161,7 +152,9 @@ export class ContentService extends Context.Service<
         if (input.search && input.search.trim() !== "") {
           const pattern = `%${input.search.trim()}%`;
           const searchCond = or(like(entries.title, pattern), like(entries.slug, pattern));
-          if (searchCond) conditions.push(searchCond);
+          if (searchCond) {
+            conditions.push(searchCond);
+          }
         }
 
         const whereClause = conditions.length === 1 ? conditions[0] : and(...conditions);
@@ -209,7 +202,7 @@ export class ContentService extends Context.Service<
         readonly slug: string;
         readonly includeDrafts?: boolean;
       }) {
-        const def = getCollectionDef(input.collection);
+        const def = getCollectionDefinition(input.collection);
         if (!def) {
           return yield* new NotFoundError({
             resource: "collection",
@@ -218,10 +211,7 @@ export class ContentService extends Context.Service<
           });
         }
 
-        const conditions = [
-          eq(entries.collection, input.collection),
-          eq(entries.slug, input.slug),
-        ];
+        const conditions = [eq(entries.collection, input.collection), eq(entries.slug, input.slug)];
         if (!input.includeDrafts) {
           conditions.push(eq(entries.status, "published"));
         }
@@ -250,10 +240,10 @@ export class ContentService extends Context.Service<
         readonly title?: string;
         readonly slug?: string;
         readonly status?: EntryStatus;
-        readonly data: Record<string, unknown>;
+        readonly data: object;
         readonly actorId?: string | null;
       }) {
-        const def = getCollectionDef(input.collection);
+        const def = getCollectionDefinition(input.collection);
         if (!def) {
           return yield* new NotFoundError({
             resource: "collection",
@@ -263,27 +253,23 @@ export class ContentService extends Context.Service<
         }
 
         const status: EntryStatus = input.status ?? "draft";
-        const mergedInput: Record<string, unknown> = { ...input.data };
-
+        const inputMap = new Map<string, unknown>(Object.entries(input.data));
+        const rawTitleField = inputMap.get(def.titleField);
         const titleCandidate =
-          input.title ??
-          (typeof mergedInput[def.titleField] === "string"
-            ? (mergedInput[def.titleField] as string)
-            : "");
+          input.title ?? (typeof rawTitleField === "string" ? rawTitleField : "");
         const title = titleCandidate.trim() || `Untitled ${def.singularLabel}`;
-        mergedInput[def.titleField] = title;
 
         const slugField = def.slugField;
-        const rawSlug =
-          input.slug ??
-          (slugField && typeof mergedInput[slugField] === "string"
-            ? (mergedInput[slugField] as string)
-            : "") ??
-          "";
-        const resolvedSlug = slugify(rawSlug || title) || `entry-${crypto.randomUUID().slice(0, 8)}`;
-        if (slugField) {
-          mergedInput[slugField] = resolvedSlug;
-        }
+        const rawSlugField = slugField ? inputMap.get(slugField) : undefined;
+        const rawSlug = input.slug ?? (typeof rawSlugField === "string" ? rawSlugField : "");
+        const resolvedSlug =
+          slugify(rawSlug || title) || `entry-${crypto.randomUUID().slice(0, 8)}`;
+
+        const mergedInput: object = {
+          ...input.data,
+          [def.titleField]: title,
+          ...(slugField ? { [slugField]: resolvedSlug } : null),
+        };
 
         const validation = validateFieldData(def.fields, mergedInput, {
           partial: status === "draft",
@@ -295,14 +281,11 @@ export class ContentService extends Context.Service<
           });
         }
 
-        // Check slug uniqueness in this collection
         const duplicate = yield* database.query("entries.checkSlug", (db) =>
           db
             .select({ id: entries.id })
             .from(entries)
-            .where(
-              and(eq(entries.collection, input.collection), eq(entries.slug, resolvedSlug)),
-            )
+            .where(and(eq(entries.collection, input.collection), eq(entries.slug, resolvedSlug)))
             .limit(1),
         );
         if (duplicate.length > 0) {
@@ -366,12 +349,12 @@ export class ContentService extends Context.Service<
           readonly title?: string;
           readonly slug?: string;
           readonly status?: EntryStatus;
-          readonly data?: Record<string, unknown>;
+          readonly data?: object;
           readonly actorId?: string | null;
         },
       ) {
         const existing = yield* getEntry(id);
-        const def = getCollectionDef(existing.collection);
+        const def = getCollectionDefinition(existing.collection);
         if (!def) {
           return yield* new NotFoundError({
             resource: "collection",
@@ -381,29 +364,27 @@ export class ContentService extends Context.Service<
         }
 
         const nextStatus = input.status ?? existing.status;
-        const mergedData: Record<string, unknown> = {
+        const baseData: object = {
           ...existing.data,
-          ...(input.data ?? {}),
+          ...(input.data ?? null),
         };
+        const baseMap = new Map<string, unknown>(Object.entries(baseData));
 
-        const nextTitle = (
-          input.title ??
-          (typeof mergedData[def.titleField] === "string"
-            ? (mergedData[def.titleField] as string)
-            : existing.title)
-        ).trim() || existing.title;
-        mergedData[def.titleField] = nextTitle;
+        const rawTitle = baseMap.get(def.titleField);
+        const nextTitle =
+          (input.title ?? (typeof rawTitle === "string" ? rawTitle : existing.title)).trim() ||
+          existing.title;
 
         const slugField = def.slugField;
-        const nextSlugRaw =
-          input.slug ??
-          (slugField && typeof mergedData[slugField] === "string"
-            ? (mergedData[slugField] as string)
-            : existing.slug);
+        const rawSlug = slugField ? baseMap.get(slugField) : undefined;
+        const nextSlugRaw = input.slug ?? (typeof rawSlug === "string" ? rawSlug : existing.slug);
         const nextSlug = slugify(nextSlugRaw) || existing.slug;
-        if (slugField) {
-          mergedData[slugField] = nextSlug;
-        }
+
+        const mergedData: object = {
+          ...baseData,
+          [def.titleField]: nextTitle,
+          ...(slugField ? { [slugField]: nextSlug } : null),
+        };
 
         const validation = validateFieldData(def.fields, mergedData, {
           partial: nextStatus === "draft",
@@ -420,9 +401,7 @@ export class ContentService extends Context.Service<
             db
               .select({ id: entries.id })
               .from(entries)
-              .where(
-                and(eq(entries.collection, existing.collection), eq(entries.slug, nextSlug)),
-              )
+              .where(and(eq(entries.collection, existing.collection), eq(entries.slug, nextSlug)))
               .limit(1),
           );
           if (dup[0] && dup[0].id !== id) {
@@ -494,9 +473,7 @@ export class ContentService extends Context.Service<
         );
       });
 
-      const listRevisions = Effect.fn("ContentService.listRevisions")(function* (
-        entryId: string,
-      ) {
+      const listRevisions = Effect.fn("ContentService.listRevisions")(function* (entryId: string) {
         yield* getEntry(entryId);
         const rows = yield* database.query("entryRevisions.list", (db) =>
           db
@@ -591,7 +568,7 @@ export class ContentService extends Context.Service<
       });
 
       const getGlobal = Effect.fn("ContentService.getGlobal")(function* (slug: string) {
-        const def = getGlobalDef(slug);
+        const def = getGlobalDefinition(slug);
         if (!def) {
           return yield* new NotFoundError({
             resource: "global",
@@ -613,8 +590,7 @@ export class ContentService extends Context.Service<
           };
         }
 
-        // Return schema defaults when not yet persisted
-        const defaults: Record<string, unknown> = {};
+        const defaults: EntryData = {};
         for (const [key, field] of Object.entries(def.fields)) {
           defaults[key] = field.defaultValue ?? null;
         }
@@ -628,10 +604,10 @@ export class ContentService extends Context.Service<
 
       const upsertGlobal = Effect.fn("ContentService.upsertGlobal")(function* (
         slug: string,
-        data: Record<string, unknown>,
+        data: object,
         actorId?: string | null,
       ) {
-        const def = getGlobalDef(slug);
+        const def = getGlobalDefinition(slug);
         if (!def) {
           return yield* new NotFoundError({
             resource: "global",
@@ -685,9 +661,7 @@ export class ContentService extends Context.Service<
           database.query("stats.keys", (db) => db.select({ value: count() }).from(apiKeys)),
         ]);
 
-        const collectionList = Object.values(
-          loomConfig.collections,
-        ) as unknown as CollectionDefinition[];
+        const collectionList = listCollectionDefinitions();
         const collections = collectionList.map((col) => {
           const matching = allEntries.filter((e) => e.collection === col.slug);
           return {

@@ -1,4 +1,3 @@
-import type { ApiKeySummary } from "@loom/schema";
 import {
   Badge,
   Button,
@@ -8,6 +7,7 @@ import {
   Field,
   FieldLabel,
   Input,
+  ListRowSkeleton,
   ModalDialog,
   PageHeader,
   SwitchControl,
@@ -15,51 +15,66 @@ import {
 } from "@loom/ui";
 import { createFileRoute } from "@tanstack/react-router";
 import { CopyIcon, KeyRoundIcon, PlusIcon, ShieldOffIcon } from "lucide-react";
-import * as React from "react";
+import { useEffect, useState } from "react";
+
 import { studioApi } from "../lib/api.ts";
 import { getApiUrl } from "../lib/env.ts";
+
+import type { ApiKeySummary } from "@loom/schema";
+import type { FormEvent } from "react";
 
 export const Route = createFileRoute("/api-keys")({
   component: ApiKeysPage,
 });
 
 function ApiKeysPage() {
-  const [keys, setKeys] = React.useState<ApiKeySummary[]>([]);
-  const [loading, setLoading] = React.useState(true);
-  const [createOpen, setCreateOpen] = React.useState(false);
-  const [name, setName] = React.useState("");
-  const [allowDrafts, setAllowDrafts] = React.useState(true);
-  const [createdSecret, setCreatedSecret] = React.useState<string | null>(null);
+  const [keys, setKeys] = useState<Array<ApiKeySummary>>([]);
+  const [loading, setLoading] = useState(true);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [allowDrafts, setAllowDrafts] = useState(true);
+  const [createdSecret, setCreatedSecret] = useState<string | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
 
-  const load = React.useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await studioApi.listApiKeys();
-      setKeys(res.keys);
-    } catch {
-      setKeys([]);
-    } finally {
-      setLoading(false);
+  useEffect(() => {
+    let cancelled = false;
+    async function load() {
+      try {
+        const res = await studioApi.listApiKeys();
+        if (!cancelled) {
+          setKeys(res.keys);
+        }
+      } catch {
+        if (!cancelled) {
+          setKeys([]);
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
     }
-  }, []);
-
-  React.useEffect(() => {
     void load();
-  }, [load]);
+    return () => {
+      cancelled = true;
+    };
+  }, [reloadTick]);
 
-  const handleCreate = async (e: React.FormEvent) => {
+  const handleCreate = async (e: FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) return;
+    if (!name.trim()) {
+      return;
+    }
     try {
       const scopes = allowDrafts ? ["read:published", "read:drafts"] : ["read:published"];
       const res = await studioApi.createApiKey({ name: name.trim(), scopes });
       setCreatedSecret(res.secret);
       setName("");
-      await load();
+      setReloadTick((n) => n + 1);
       loomToast("API key created");
-    } catch (err) {
+    } catch (error) {
       loomToast("Could not create API key", {
-        description: err instanceof Error ? err.message : "Unexpected error",
+        description: error instanceof Error ? error.message : "Unexpected error",
       });
     }
   };
@@ -67,11 +82,11 @@ function ApiKeysPage() {
   const handleRevoke = async (id: string) => {
     try {
       await studioApi.revokeApiKey(id);
-      await load();
+      setReloadTick((n) => n + 1);
       loomToast("API key revoked");
-    } catch (err) {
+    } catch (error) {
       loomToast("Revoke failed", {
-        description: err instanceof Error ? err.message : "Unexpected error",
+        description: error instanceof Error ? error.message : "Unexpected error",
       });
     }
   };
@@ -97,11 +112,27 @@ function ApiKeysPage() {
       />
 
       {/* Quickstart Snippet */}
-      <Card className="space-y-3 bg-ink-950 p-5 text-linen-100">
-        <p className="text-xs font-semibold tracking-wider text-linen-400 uppercase">
-          Typed Website Client (@loom/client)
-        </p>
-        <pre className="overflow-x-auto font-mono text-xs leading-relaxed text-linen-100">
+      <Card className="bg-ink-950 text-linen-100 space-y-3 p-5">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-linen-400 text-xs font-semibold tracking-wider uppercase">
+            Typed Website Client (@loom/client)
+          </p>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="text-linen-300 hover:bg-white/10 hover:text-white"
+            onClick={() => {
+              void navigator.clipboard?.writeText(
+                `import { createLoomClient } from "@loom/client";\nimport type { AppLoomConfig } from "@loom/schema";\n\nexport const loom = createLoomClient<AppLoomConfig>({\n  baseUrl: "${getApiUrl()}",\n});`,
+              );
+              loomToast("Copied client snippet");
+            }}
+          >
+            <CopyIcon className="h-3.5 w-3.5" aria-hidden="true" />
+            Copy
+          </Button>
+        </div>
+        <pre className="text-linen-100 overflow-x-auto font-mono text-xs leading-relaxed">
           {`import { createLoomClient } from "@loom/client";
 import type { AppLoomConfig } from "@loom/schema";
 
@@ -115,7 +146,9 @@ const { entries: posts } = await loom.collection("posts").list();`}
       </Card>
 
       {loading ? (
-        <Card className="p-10 text-center text-sm text-ink-500">Loading API keys…</Card>
+        <Card className="overflow-hidden">
+          <ListRowSkeleton rows={3} />
+        </Card>
       ) : keys.length === 0 ? (
         <EmptyState
           icon={<KeyRoundIcon className="h-5 w-5" />}
@@ -129,7 +162,7 @@ const { entries: posts } = await loom.collection("posts").list();`}
           }
         />
       ) : (
-        <Card className="divide-y divide-linen-200 overflow-hidden">
+        <Card className="divide-linen-200 divide-y overflow-hidden">
           {keys.map((key) => (
             <div
               key={key.id}
@@ -137,8 +170,8 @@ const { entries: posts } = await loom.collection("posts").list();`}
             >
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <p className="text-sm font-semibold text-ink-950">{key.name}</p>
-                  <code className="rounded-md bg-linen-100 px-2 py-0.5 font-mono text-[11px] text-ink-700">
+                  <p className="text-ink-950 text-sm font-semibold">{key.name}</p>
+                  <code className="bg-linen-100 text-ink-700 rounded-md px-2 py-0.5 font-mono text-[11px]">
                     {key.keyPrefix}…
                   </code>
                   {key.revokedAt ? (
@@ -147,7 +180,7 @@ const { entries: posts } = await loom.collection("posts").list();`}
                     <Badge tone="sage">Active</Badge>
                   )}
                 </div>
-                <div className="flex flex-wrap items-center gap-2 text-xs text-ink-500">
+                <div className="text-ink-500 flex flex-wrap items-center gap-2 text-xs">
                   <span>Scopes: {key.scopes.join(", ")}</span>
                   <span>·</span>
                   <span>Created {new Date(key.createdAt).toLocaleDateString()}</span>
@@ -192,8 +225,8 @@ const { entries: posts } = await loom.collection("posts").list();`}
       >
         {createdSecret ? (
           <div className="space-y-4">
-            <div className="flex items-center gap-2 rounded-xl border border-linen-300 bg-linen-50 p-3">
-              <code className="flex-1 break-all font-mono text-xs text-ink-950">
+            <div className="border-linen-300 bg-linen-50 flex items-center gap-2 rounded-xl border p-3">
+              <code className="text-ink-950 flex-1 font-mono text-xs break-all">
                 {createdSecret}
               </code>
               <Button

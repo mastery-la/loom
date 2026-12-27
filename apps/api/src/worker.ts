@@ -1,14 +1,19 @@
 import { Context } from "effect";
 import { HttpRouter } from "effect/http";
-import { LoomEnv, type LoomWorkerEnv } from "./env.ts";
+
+import { LoomEnv } from "./env.ts";
 import { LoomHttpAppLayer } from "./layers.ts";
+
+import type { LoomWorkerEnv } from "./env.ts";
 
 // Built once at module scope per Effect 4 + Cloudflare Workers best practice
 const app = HttpRouter.toWebHandler(LoomHttpAppLayer);
 
 function resolveAllowedOrigin(request: Request, env: LoomWorkerEnv): string | null {
   const origin = request.headers.get("origin");
-  if (!origin) return null;
+  if (!origin) {
+    return null;
+  }
 
   const allowed = new Set<string>([
     "http://localhost:3000",
@@ -18,7 +23,9 @@ function resolveAllowedOrigin(request: Request, env: LoomWorkerEnv): string | nu
     "http://127.0.0.1:3001",
   ]);
   for (const candidate of [env.LOOM_STUDIO_URL, env.LOOM_WEB_URL, env.LOOM_API_URL]) {
-    if (!candidate) continue;
+    if (!candidate) {
+      continue;
+    }
     try {
       allowed.add(new URL(candidate).origin);
     } catch {
@@ -33,15 +40,14 @@ function resolveAllowedOrigin(request: Request, env: LoomWorkerEnv): string | nu
 }
 
 function applyCorsHeaders(response: Response, origin: string | null): Response {
-  if (!origin) return response;
+  if (!origin) {
+    return response;
+  }
   const headers = new Headers(response.headers);
   headers.set("Access-Control-Allow-Origin", origin);
   headers.set("Access-Control-Allow-Credentials", "true");
   headers.set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
-  headers.set(
-    "Access-Control-Allow-Headers",
-    "Content-Type, Authorization, X-Requested-With",
-  );
+  headers.set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-Requested-With");
   headers.set("Vary", "Origin");
   return new Response(response.body, {
     status: response.status,
@@ -51,11 +57,7 @@ function applyCorsHeaders(response: Response, origin: string | null): Response {
 }
 
 export default {
-  async fetch(
-    request: Request,
-    env: LoomWorkerEnv,
-    ctx: ExecutionContext,
-  ): Promise<Response> {
+  async fetch(request: Request, env: LoomWorkerEnv, ctx: ExecutionContext): Promise<Response> {
     const allowedOrigin = resolveAllowedOrigin(request, env);
 
     if (request.method === "OPTIONS") {

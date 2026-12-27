@@ -1,5 +1,28 @@
 import { drizzle } from "drizzle-orm/d1";
-import * as schema from "./schema.ts";
+
+import {
+  account,
+  apiKeys,
+  entries,
+  entryRevisions,
+  globals,
+  media,
+  session,
+  user,
+  verification,
+} from "./schema.ts";
+
+export const schema = {
+  user,
+  session,
+  account,
+  verification,
+  entries,
+  entryRevisions,
+  globals,
+  media,
+  apiKeys,
+};
 
 export function createDb(d1: D1Database) {
   return drizzle(d1);
@@ -7,4 +30,3 @@ export function createDb(d1: D1Database) {
 
 export type LoomDatabase = ReturnType<typeof createDb>;
 export * from "./schema.ts";
-export { schema };

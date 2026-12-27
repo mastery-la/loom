@@ -1,16 +1,13 @@
-import {
-  loomConfig,
-  slugify,
-  type CollectionDefinition,
-  type EntryStatus,
-  type FieldDefinition,
-} from "@loom/schema";
+import { getCollectionDefinition, slugify } from "@loom/schema";
 import { Button, Card, PageHeader, loomToast } from "@loom/ui";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { ArrowLeftIcon, CheckIcon, SaveIcon } from "lucide-react";
-import * as React from "react";
+import { useState } from "react";
+
 import { FieldRenderer } from "../components/field-renderer.tsx";
-import { StudioApiError, studioApi } from "../lib/api.ts";
+import { isStudioApiError, studioApi } from "../lib/api.ts";
+
+import type { EntryData, EntryStatus, FieldValue } from "@loom/schema";
 
 export const Route = createFileRoute("/collections/$collection/new")({
   component: NewEntryPage,
@@ -19,12 +16,10 @@ export const Route = createFileRoute("/collections/$collection/new")({
 function NewEntryPage() {
   const { collection } = Route.useParams();
   const navigate = useNavigate();
-  const def = (loomConfig.collections as unknown as Record<string, CollectionDefinition>)[
-    collection
-  ];
+  const def = getCollectionDefinition(collection);
 
-  const [values, setValues] = React.useState<Record<string, unknown>>(() => {
-    const initial: Record<string, unknown> = {};
+  const [values, setValues] = useState<EntryData>(() => {
+    const initial: EntryData = {};
     if (def) {
       for (const [key, field] of Object.entries(def.fields)) {
         initial[key] = field.defaultValue ?? (field.kind === "boolean" ? false : "");
@@ -32,21 +27,21 @@ function NewEntryPage() {
     }
     return initial;
   });
-  const [slugTouched, setSlugTouched] = React.useState(false);
-  const [fieldErrors, setFieldErrors] = React.useState<Record<string, string>>({});
-  const [saving, setSaving] = React.useState(false);
+  const [slugTouched, setSlugTouched] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
 
   if (!def) {
     return (
       <Card className="p-8 text-center">
-        <p className="font-serif text-xl text-ink-950">Collection “{collection}” not found.</p>
+        <p className="text-ink-950 font-serif text-xl">Collection “{collection}” not found.</p>
       </Card>
     );
   }
 
-  const handleFieldChange = (name: string, next: unknown) => {
+  const handleFieldChange = (name: string, next: FieldValue | undefined) => {
     setValues((prev) => {
-      const updated = { ...prev, [name]: next };
+      const updated: EntryData = { ...prev, [name]: next };
       if (name === def.titleField && def.slugField && !slugTouched && typeof next === "string") {
         updated[def.slugField] = slugify(next);
       }
@@ -76,26 +71,26 @@ function NewEntryPage() {
         description: res.entry.title,
       });
       await navigate({ to: "/entries/$entryId", params: { entryId: res.entry.id } });
-    } catch (err) {
-      if (err instanceof StudioApiError && err.fields) {
-        setFieldErrors(err.fields);
+    } catch (error) {
+      if (isStudioApiError(error) && error.fields) {
+        setFieldErrors(error.fields);
       }
       loomToast("Could not create entry", {
-        description: err instanceof Error ? err.message : "Validation failed",
+        description: error instanceof Error ? error.message : "Validation failed",
       });
     } finally {
       setSaving(false);
     }
   };
 
-  const fieldEntries = Object.entries(def.fields) as [string, FieldDefinition][];
+  const fieldEntries = Object.entries(def.fields);
 
   return (
     <div className="space-y-6">
       <Link
         to="/collections/$collection"
         params={{ collection: def.slug }}
-        className="inline-flex items-center gap-1.5 text-xs font-semibold text-ink-500 hover:text-ink-950"
+        className="text-ink-500 hover:text-ink-950 inline-flex items-center gap-1.5 text-xs font-semibold"
       >
         <ArrowLeftIcon className="h-3.5 w-3.5" aria-hidden="true" />
         Back to {def.label}

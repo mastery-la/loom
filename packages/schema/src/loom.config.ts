@@ -1,6 +1,8 @@
 import { defineCollection, defineGlobal, defineLoomConfig } from "./define.ts";
 import { f } from "./fields.ts";
 
+import type { CollectionDefinition, GlobalDefinition } from "./define.ts";
+
 /**
  * Loom Content Schema
  *
@@ -253,3 +255,27 @@ export const loomConfig = defineLoomConfig({
 export type AppLoomConfig = typeof loomConfig;
 export type AppCollectionSlug = keyof AppLoomConfig["collections"];
 export type AppGlobalSlug = keyof AppLoomConfig["globals"];
+
+const collectionsBySlug = new Map<string, CollectionDefinition>(
+  Object.values(loomConfig.collections).map((col) => [col.slug, col]),
+);
+
+const globalsBySlug = new Map<string, GlobalDefinition>(
+  Object.values(loomConfig.globals).map((glob) => [glob.slug, glob]),
+);
+
+export function getCollectionDefinition(slug: string): CollectionDefinition | undefined {
+  return collectionsBySlug.get(slug);
+}
+
+export function getGlobalDefinition(slug: string): GlobalDefinition | undefined {
+  return globalsBySlug.get(slug);
+}
+
+export function listCollectionDefinitions(): ReadonlyArray<CollectionDefinition> {
+  return [...collectionsBySlug.values()];
+}
+
+export function listGlobalDefinitions(): ReadonlyArray<GlobalDefinition> {
+  return [...globalsBySlug.values()];
+}

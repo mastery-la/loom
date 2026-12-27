@@ -13,6 +13,7 @@
     "clean": "rm -rf dist .turbo"
   },
   "dependencies": {
+    "@loom/schema": "workspace:*",
     "drizzle-orm": "1.0.0-rc.6"
   },
   "devDependencies": {

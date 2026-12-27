@@ -1,4 +1,5 @@
 import { Context, Effect, Layer } from "effect";
+
 import { LoomEnv } from "../env.ts";
 import { EmailDeliveryError } from "../errors.ts";
 
@@ -32,9 +33,7 @@ function renderOtpHtml(otp: string, purpose: string): string {
 export class EmailService extends Context.Service<
   EmailService,
   {
-    readonly sendOtp: (
-      input: SendOtpInput,
-    ) => Effect.Effect<void, EmailDeliveryError, LoomEnv>;
+    readonly sendOtp: (input: SendOtpInput) => Effect.Effect<void, EmailDeliveryError, LoomEnv>;
   }
 >()("loom/api/services/EmailService") {
   static readonly layer = Layer.succeed(
@@ -56,15 +55,14 @@ export class EmailService extends Context.Service<
 
         // Always surface the OTP in local development logs so developers can sign in immediately
         if (env.LOOM_ENV !== "production") {
-          console.log(
-            `\n[Loom Studio OTP] ${input.email} -> ${input.otp} (valid 10m)\n`,
-          );
+          console.log(`\n[Loom Studio OTP] ${input.email} -> ${input.otp} (valid 10m)\n`);
           yield* Effect.logInfo(
             `[Loom Email OTP] to=${input.email} code=${input.otp} type=${input.type}`,
           );
         }
 
-        if (!env.EMAIL) {
+        const emailBinding = env.EMAIL;
+        if (!emailBinding) {
           if (env.LOOM_ENV === "production") {
             return yield* new EmailDeliveryError({
               message: "Cloudflare EMAIL binding is not configured on this worker.",
@@ -75,7 +73,7 @@ export class EmailService extends Context.Service<
 
         yield* Effect.tryPromise({
           try: async () => {
-            await env.EMAIL!.send({
+            await emailBinding.send({
               from,
               to: input.email,
               subject,

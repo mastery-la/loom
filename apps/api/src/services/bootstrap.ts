@@ -1,10 +1,12 @@
 import { entries, globals } from "@loom/db";
 import { count } from "drizzle-orm";
 import { Context, Effect, Layer } from "effect";
-import { LoomEnv } from "../env.ts";
-import { DatabaseError } from "../errors.ts";
+
 import { ContentService } from "./content.ts";
 import { Database } from "./database.ts";
+
+import type { LoomEnv } from "../env.ts";
+import type { DatabaseError } from "../errors.ts";
 
 export class BootstrapService extends Context.Service<
   BootstrapService,
@@ -158,7 +160,8 @@ When your frontend renders an image via \`loom.media.url(asset, { width: 1200, f
 
           yield* content
             .upsertGlobal("navigation", {
-              announcementText: "Forkable Cloudflare CMS monorepo template · Powered by Alchemy & Effect-TS",
+              announcementText:
+                "Forkable Cloudflare CMS monorepo template · Powered by Alchemy & Effect-TS",
               primaryCtaLabel: "Read the Journal",
               primaryCtaHref: "/journal",
               links: {

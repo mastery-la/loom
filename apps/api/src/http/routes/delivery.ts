@@ -1,12 +1,11 @@
-import type { EntryStatus } from "@loom/schema";
 import { Effect, Layer } from "effect";
 import { HttpRouter, HttpServerResponse } from "effect/http";
+
 import { UnauthorizedError } from "../../errors.ts";
 import { ApiKeyService } from "../../services/api-keys.ts";
 import { BootstrapService } from "../../services/bootstrap.ts";
 import { ContentService } from "../../services/content.ts";
 import { MediaService } from "../../services/media.ts";
-import type { ImageTransformParams } from "../../services/media-storage.ts";
 import {
   getBearerToken,
   getRouteParam,
@@ -16,10 +15,15 @@ import {
   withErrorBoundary,
 } from "../helpers.ts";
 
+import type { ImageTransformParams } from "../../services/media-storage.ts";
+import type { EntryStatus } from "@loom/schema";
+
 const authorizePreviewIfRequested = Effect.fn("delivery.authorizePreview")(function* (
   previewRequested: boolean,
 ) {
-  if (!previewRequested) return false;
+  if (!previewRequested) {
+    return false;
+  }
   const token = yield* getBearerToken();
   if (!token) {
     return yield* new UnauthorizedError({
@@ -37,7 +41,9 @@ const authorizePreviewIfRequested = Effect.fn("delivery.authorizePreview")(funct
 });
 
 function parseNumberParam(value: string | null): number | undefined {
-  if (!value) return undefined;
+  if (!value) {
+    return undefined;
+  }
   const n = Number(value);
   return Number.isFinite(n) && n > 0 ? Math.round(n) : undefined;
 }

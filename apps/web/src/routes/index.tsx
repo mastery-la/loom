@@ -1,5 +1,6 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { ArrowRightIcon } from "lucide-react";
+
 import { getLoomClient, getStudioUrl } from "../lib/loom.ts";
 
 export const Route = createFileRoute("/")({
@@ -38,14 +39,14 @@ function HomePage() {
   return (
     <div className="space-y-16">
       {/* Editorial Hero */}
-      <section className="space-y-5 border-b border-linen-200 pb-12">
+      <section className="border-linen-200 space-y-5 border-b pb-12">
         <p className="text-xs font-semibold tracking-widest text-indigo-600 uppercase">
           Starter Website · Powered by Loom CMS
         </p>
-        <h1 className="max-w-3xl font-serif text-4xl font-semibold tracking-tight text-ink-950 sm:text-5xl">
+        <h1 className="text-ink-950 max-w-3xl font-serif text-4xl font-semibold tracking-tight sm:text-5xl">
           {settings?.tagline || "Thoughtfully woven content on the Cloudflare edge."}
         </h1>
-        <p className="max-w-2xl text-base leading-relaxed text-ink-500">
+        <p className="text-ink-500 max-w-2xl text-base leading-relaxed">
           {settings?.description ||
             "Fork this monorepo to build your public website right next to your self-hosted Cloudflare CMS."}
         </p>
@@ -61,7 +62,7 @@ function HomePage() {
             href={getStudioUrl()}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex items-center gap-2 rounded-xl border border-linen-300 bg-white px-5 py-2.5 text-sm font-medium text-ink-900 transition-colors hover:bg-linen-100"
+            className="border-linen-300 text-ink-900 hover:bg-linen-100 inline-flex items-center gap-2 rounded-xl border bg-white px-5 py-2.5 text-sm font-medium transition-colors"
           >
             Edit Content in Loom Studio
           </a>
@@ -69,8 +70,8 @@ function HomePage() {
       </section>
 
       {!connected ? (
-        <div className="rounded-2xl border border-linen-300 bg-linen-100 p-6 text-sm text-ink-700">
-          <p className="font-semibold text-ink-950">Waiting for Loom API</p>
+        <div className="border-linen-300 bg-linen-100 text-ink-700 rounded-2xl border p-6 text-sm">
+          <p className="text-ink-950 font-semibold">Waiting for Loom API</p>
           <p className="mt-1">
             Start the unified stack with <code className="font-mono">pnpm dev</code> so{" "}
             <code className="font-mono">apps/web</code> can load live published entries from{" "}
@@ -82,13 +83,13 @@ function HomePage() {
       {/* Featured Story */}
       {featured ? (
         <section className="space-y-4">
-          <p className="text-xs font-semibold tracking-widest text-ink-500 uppercase">
+          <p className="text-ink-500 text-xs font-semibold tracking-widest uppercase">
             Featured Story
           </p>
           <Link
             to="/journal/$slug"
             params={{ slug: featured.slug }}
-            className="group grid gap-6 overflow-hidden rounded-3xl border border-linen-200 bg-white p-6 shadow-xs transition-all hover:border-indigo-600/40 sm:p-8 md:grid-cols-[1.2fr_1fr]"
+            className="group border-linen-200 grid gap-6 overflow-hidden rounded-3xl border bg-white p-6 shadow-xs transition-all hover:border-indigo-600/40 sm:p-8 md:grid-cols-[1.2fr_1fr]"
           >
             <div className="flex flex-col justify-between space-y-4">
               <div className="space-y-3">
@@ -101,10 +102,10 @@ function HomePage() {
                     </>
                   ) : null}
                 </div>
-                <h2 className="font-serif text-3xl font-semibold text-ink-950 transition-colors group-hover:text-indigo-600">
+                <h2 className="text-ink-950 font-serif text-3xl font-semibold transition-colors group-hover:text-indigo-600">
                   {featured.data.title}
                 </h2>
-                <p className="text-sm leading-relaxed text-ink-500">{featured.data.excerpt}</p>
+                <p className="text-ink-500 text-sm leading-relaxed">{featured.data.excerpt}</p>
               </div>
               <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-indigo-600">
                 Read article
@@ -113,7 +114,7 @@ function HomePage() {
             </div>
 
             {featured.data.coverImage ? (
-              <div className="overflow-hidden rounded-2xl bg-linen-200">
+              <div className="bg-linen-200 overflow-hidden rounded-2xl">
                 <img
                   src={loom.media.url(featured.data.coverImage, {
                     width: 900,
@@ -126,8 +127,8 @@ function HomePage() {
                 />
               </div>
             ) : (
-              <div className="flex items-center justify-center rounded-2xl bg-linen-100 p-8 text-center">
-                <p className="font-serif text-lg text-ink-500 italic">
+              <div className="web-weave-panel border-linen-200 flex items-center justify-center rounded-2xl border p-8 text-center">
+                <p className="text-ink-500 max-w-xs font-serif text-lg italic">
                   Attach a cover image in Loom Studio to preview Cloudflare Images delivery here.
                 </p>
               </div>
@@ -140,7 +141,7 @@ function HomePage() {
       {remaining.length > 0 ? (
         <section className="space-y-5">
           <div className="flex items-center justify-between">
-            <h2 className="font-serif text-2xl font-semibold text-ink-950">Latest Journal</h2>
+            <h2 className="text-ink-950 font-serif text-2xl font-semibold">Latest Journal</h2>
             <Link
               to="/journal"
               className="text-xs font-semibold text-indigo-600 hover:text-indigo-700"
@@ -154,19 +155,19 @@ function HomePage() {
                 key={post.id}
                 to="/journal/$slug"
                 params={{ slug: post.slug }}
-                className="group flex flex-col justify-between rounded-2xl border border-linen-200 bg-white p-6 transition-all hover:border-indigo-600/40"
+                className="group border-linen-200 flex flex-col justify-between rounded-2xl border bg-white p-6 transition-all hover:border-indigo-600/40"
               >
                 <div className="space-y-2.5">
                   <p className="text-[11px] font-semibold tracking-wider text-indigo-600 uppercase">
                     {post.data.category ?? "journal"}
                     {post.data.publishedDate ? ` · ${post.data.publishedDate}` : ""}
                   </p>
-                  <h3 className="font-serif text-xl font-semibold text-ink-950 group-hover:text-indigo-600">
+                  <h3 className="text-ink-950 font-serif text-xl font-semibold group-hover:text-indigo-600">
                     {post.data.title}
                   </h3>
-                  <p className="text-sm leading-relaxed text-ink-500">{post.data.excerpt}</p>
+                  <p className="text-ink-500 text-sm leading-relaxed">{post.data.excerpt}</p>
                 </div>
-                <span className="mt-5 inline-flex items-center gap-1 text-xs font-semibold text-ink-700 group-hover:text-indigo-600">
+                <span className="text-ink-700 mt-5 inline-flex items-center gap-1 text-xs font-semibold group-hover:text-indigo-600">
                   Read more <ArrowRightIcon className="h-3.5 w-3.5" />
                 </span>
               </Link>
@@ -177,19 +178,19 @@ function HomePage() {
 
       {/* Pages */}
       {pages.length > 0 ? (
-        <section className="space-y-4 border-t border-linen-200 pt-10">
-          <h2 className="font-serif text-2xl font-semibold text-ink-950">Pages</h2>
+        <section className="border-linen-200 space-y-4 border-t pt-10">
+          <h2 className="text-ink-950 font-serif text-2xl font-semibold">Pages</h2>
           <div className="grid gap-4 sm:grid-cols-2">
             {pages.map((page) => (
               <Link
                 key={page.id}
                 to="/$slug"
                 params={{ slug: page.slug }}
-                className="rounded-2xl border border-linen-200 bg-linen-100/60 p-5 transition-colors hover:border-indigo-600/40 hover:bg-white"
+                className="border-linen-200 bg-linen-100/60 rounded-2xl border p-5 transition-colors hover:border-indigo-600/40 hover:bg-white"
               >
-                <p className="font-serif text-lg font-semibold text-ink-950">{page.data.title}</p>
+                <p className="text-ink-950 font-serif text-lg font-semibold">{page.data.title}</p>
                 {page.data.summary ? (
-                  <p className="mt-1 text-sm text-ink-500">{page.data.summary}</p>
+                  <p className="text-ink-500 mt-1 text-sm">{page.data.summary}</p>
                 ) : null}
               </Link>
             ))}

@@ -1,5 +1,6 @@
 import { Layer, Scheduler } from "effect";
 import { HttpServer } from "effect/http";
+
 import { AdminRoutes } from "./http/routes/admin.ts";
 import { AuthRoutes } from "./http/routes/auth.ts";
 import { DeliveryRoutes } from "./http/routes/delivery.ts";
@@ -20,11 +21,7 @@ import { MediaService } from "./services/media.ts";
  * direct collaborators. Extend Loom by adding new service layers and merging
  * them here.
  */
-const CoreInfraLayer = Layer.mergeAll(
-  Database.layer,
-  EmailService.layer,
-  MediaStorage.layer,
-);
+const CoreInfraLayer = Layer.mergeAll(Database.layer, EmailService.layer, MediaStorage.layer);
 
 const DomainServicesLayer = Layer.mergeAll(
   AuthService.layer,
@@ -37,17 +34,9 @@ export const LoomServicesLayer = BootstrapService.layer.pipe(
   Layer.provideMerge(DomainServicesLayer),
 );
 
-const AllRoutesLayer = Layer.mergeAll(
-  HealthRoutes,
-  AuthRoutes,
-  AdminRoutes,
-  DeliveryRoutes,
-);
+const AllRoutesLayer = Layer.mergeAll(HealthRoutes, AuthRoutes, AdminRoutes, DeliveryRoutes);
 
-const SyncSchedulerLayer = Layer.succeed(
-  Scheduler.Scheduler,
-  new Scheduler.MixedScheduler("sync"),
-);
+const SyncSchedulerLayer = Layer.succeed(Scheduler.Scheduler, new Scheduler.MixedScheduler("sync"));
 
 export const LoomHttpAppLayer = AllRoutesLayer.pipe(
   Layer.provideMerge(LoomServicesLayer),

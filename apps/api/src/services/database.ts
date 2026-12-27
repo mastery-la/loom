@@ -1,7 +1,10 @@
-import { createDb, type LoomDatabase } from "@loom/db";
+import { createDb } from "@loom/db";
 import { Context, Effect, Layer } from "effect";
+
 import { LoomEnv } from "../env.ts";
 import { DatabaseError } from "../errors.ts";
+
+import type { LoomDatabase } from "@loom/db";
 
 export class Database extends Context.Service<
   Database,

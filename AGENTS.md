@@ -1,0 +1,63 @@
+# Loom — Agent & Engineering Guide
+
+Loom is a self-hosted **Cloudflare CMS** monorepo template designed to be forked and shipped alongside a website in the same repository.
+
+## Monorepo Map
+
+| Path              | Package        | Responsibility                                                                               |
+| ----------------- | -------------- | -------------------------------------------------------------------------------------------- |
+| `alchemy.run.ts`  | root           | Single Stack Alchemy v2 infrastructure (D1, R2, Images, Email, Workers, TanStack Start apps) |
+| `packages/schema` | `@loom/schema` | Code-first content model DSL (`fields.ts`, `define.ts`) and active schema (`loom.config.ts`) |
+| `packages/db`     | `@loom/db`     | Drizzle ORM v1 SQLite/D1 schema (`schema.ts`) and v1 folder migrations (`migrations/`)       |
+| `packages/client` | `@loom/client` | Typed Content Delivery SDK for `apps/web` and external frontends                             |
+| `packages/ui`     | `@loom/ui`     | Loom Design System built on `@ui-sdk/react`, `@ui-sdk/core`, and Tailwind CSS v4             |
+| `apps/api`        | `@loom/api`    | Effect-TS 4 CMS backend Worker (D1, R2, Images, Cloudflare Email, Better Auth OTP)           |
+| `apps/studio`     | `@loom/studio` | TanStack Start editorial admin UI                                                            |
+| `apps/web`        | `@loom/web`    | Starter TanStack Start public website pre-wired to `@loom/client`                            |
+
+## Anti-Slop Rules (Strictly Enforced)
+
+1. **Zero unsafe TypeScript escape hatches.**
+   - Never use `any`, `@ts-ignore`, non-null assertions (`!`), or unsafe `as` casts.
+   - Narrow with type guards, Effect `Predicate`, or Effect `Schema` decoders.
+   - All rules from `@cloudflare/oxlint-config` (type-aware via `tsrs`) are errors.
+2. **Effect-TS 4 idioms in `apps/api`.**
+   - Always check `node_modules/effect/AGENTS.md` before inventing Effect APIs.
+   - Define services with `class Foo extends Context.Service<Foo, Shape>()("loom/api/...")` — never Effect v3 `Context.Tag`.
+   - Define reusable methods with `Effect.fn("Service.method")`.
+   - Define domain failures with `Schema.TaggedError<Self>()("Tag", { ... })` in `apps/api/src/errors.ts`.
+   - Compose new capabilities as independent `Layer` bricks merged in `apps/api/src/layers.ts`.
+   - Never perform request-time I/O during module-level Layer construction (`HttpRouter.toWebHandler` runs once at module scope).
+3. **Drizzle ORM v1 + Cloudflare D1.**
+   - Use `drizzle-orm@1.0.0-rc.6` (`drizzle(d1)`) and `drizzle-kit@1.0.0-rc.6`.
+   - Always generate migrations with `pnpm db:generate` (v1 folder-per-migration layout). Never commit Drizzle v0 `meta/_journal.json` layouts — Alchemy v2 rejects them.
+4. **UI SDK & Loom Design System.**
+   - Always import `@ui-sdk/react` from component sub-paths (`@ui-sdk/react/dialog`, `@ui-sdk/react/select`, `@ui-sdk/react/otp-input`, etc.) — there is no root export.
+   - Reference `apps/studio/node_modules/@ui-sdk/react/docs/llms.txt` when adding new primitives.
+   - Never hand-roll accessible modals, popups, dropdowns, tabs, switches, OTP inputs, or toasts with raw `<div>`s. Wrap UI SDK primitives in `packages/ui` and reuse them in `apps/studio`.
+   - Maintain the **Warm Editorial Linen & Indigo** design language (`linen-*`, `ink-*`, `indigo-*`, `terracotta-*`, `sage-*`, `ochre-*`, `font-serif` headings, `font-sans` UI, `font-mono` slugs/keys).
+5. **Alchemy v2 Single Stack + Vite 8 + TanStack Start.**
+   - Keep all Cloudflare resources in root `alchemy.run.ts` and anchor every path with `path.resolve(import.meta.dirname, ...)`.
+   - Never add `wrangler.jsonc` or `wrangler.toml` to Vite apps (`@cloudflare/vite-plugin@2` errors if legacy Wrangler files exist without `cloudflare.config.ts`).
+   - When a Vite app imports a sibling workspace package, ensure its path glob is listed in `memo.include` in `alchemy.run.ts`.
+6. **Code-first Schema Single Source of Truth.**
+   - Content collections and globals live in `packages/schema/src/loom.config.ts`. Never hardcode collection names in Studio routes when `loomConfig` can drive them dynamically.
+
+## Repo-Local Skills
+
+Read the relevant skill under `.agents/skills/` before extending Loom:
+
+- `.agents/skills/loom-content-schema/SKILL.md` — Adding collections, globals, and fields
+- `.agents/skills/loom-effect-service/SKILL.md` — Adding Effect-TS services and HTTP route modules
+- `.agents/skills/loom-ui-design/SKILL.md` — Building Loom UI components on `@ui-sdk/react`
+- `.agents/skills/loom-cloudflare-stack/SKILL.md` — Extending `alchemy.run.ts` and D1 migrations
+
+## Required Verification Gate
+
+Before finishing any task, run and ensure all checks pass with zero errors:
+
+```bash
+pnpm fmt
+pnpm check   # runs oxfmt --check, type-aware oxlint, and workspace + root tsc
+pnpm build   # builds apps/studio and apps/web with Vite 8 + Cloudflare plugin
+```
