@@ -1,0 +1,35 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "ui": "tui",
+  "globalEnv": [
+    "CLOUDFLARE_ACCOUNT_ID",
+    "CLOUDFLARE_API_TOKEN",
+    "BETTER_AUTH_SECRET",
+    "LOOM_FROM_EMAIL",
+    "LOOM_ADMIN_EMAILS",
+    "LOOM_API_URL",
+    "LOOM_STUDIO_URL",
+    "LOOM_WEB_URL",
+    "VITE_LOOM_API_URL",
+    "VITE_LOOM_STUDIO_URL",
+    "NODE_ENV"
+  ],
+  "tasks": {
+    "build": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", ".env*"],
+      "outputs": ["dist/**", ".output/**", ".tanstack/**", ".cloudflare/**"]
+    },
+    "typecheck": {
+      "dependsOn": ["^typecheck"],
+      "outputs": []
+    },
+    "dev": {
+      "cache": false,
+      "persistent": true
+    },
+    "clean": {
+      "cache": false
+    }
+  }
+}

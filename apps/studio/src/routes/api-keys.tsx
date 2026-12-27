@@ -1,0 +1,246 @@
+import type { ApiKeySummary } from "@loom/schema";
+import {
+  Badge,
+  Button,
+  Card,
+  ConfirmDialog,
+  EmptyState,
+  Field,
+  FieldLabel,
+  Input,
+  ModalDialog,
+  PageHeader,
+  SwitchControl,
+  loomToast,
+} from "@loom/ui";
+import { createFileRoute } from "@tanstack/react-router";
+import { CopyIcon, KeyRoundIcon, PlusIcon, ShieldOffIcon } from "lucide-react";
+import * as React from "react";
+import { studioApi } from "../lib/api.ts";
+import { getApiUrl } from "../lib/env.ts";
+
+export const Route = createFileRoute("/api-keys")({
+  component: ApiKeysPage,
+});
+
+function ApiKeysPage() {
+  const [keys, setKeys] = React.useState<ApiKeySummary[]>([]);
+  const [loading, setLoading] = React.useState(true);
+  const [createOpen, setCreateOpen] = React.useState(false);
+  const [name, setName] = React.useState("");
+  const [allowDrafts, setAllowDrafts] = React.useState(true);
+  const [createdSecret, setCreatedSecret] = React.useState<string | null>(null);
+
+  const load = React.useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await studioApi.listApiKeys();
+      setKeys(res.keys);
+    } catch {
+      setKeys([]);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  React.useEffect(() => {
+    void load();
+  }, [load]);
+
+  const handleCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) return;
+    try {
+      const scopes = allowDrafts ? ["read:published", "read:drafts"] : ["read:published"];
+      const res = await studioApi.createApiKey({ name: name.trim(), scopes });
+      setCreatedSecret(res.secret);
+      setName("");
+      await load();
+      loomToast("API key created");
+    } catch (err) {
+      loomToast("Could not create API key", {
+        description: err instanceof Error ? err.message : "Unexpected error",
+      });
+    }
+  };
+
+  const handleRevoke = async (id: string) => {
+    try {
+      await studioApi.revokeApiKey(id);
+      await load();
+      loomToast("API key revoked");
+    } catch (err) {
+      loomToast("Revoke failed", {
+        description: err instanceof Error ? err.message : "Unexpected error",
+      });
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        eyebrow="Content Delivery"
+        title="API Keys"
+        description="Published content is publicly readable by default. Create scoped Bearer keys to unlock draft previews from your website app."
+        actions={
+          <Button
+            variant="solid"
+            onClick={() => {
+              setCreatedSecret(null);
+              setCreateOpen(true);
+            }}
+          >
+            <PlusIcon className="h-4 w-4" aria-hidden="true" />
+            New API Key
+          </Button>
+        }
+      />
+
+      {/* Quickstart Snippet */}
+      <Card className="space-y-3 bg-ink-950 p-5 text-linen-100">
+        <p className="text-xs font-semibold tracking-wider text-linen-400 uppercase">
+          Typed Website Client (@loom/client)
+        </p>
+        <pre className="overflow-x-auto font-mono text-xs leading-relaxed text-linen-100">
+          {`import { createLoomClient } from "@loom/client";
+import type { AppLoomConfig } from "@loom/schema";
+
+export const loom = createLoomClient<AppLoomConfig>({
+  baseUrl: "${getApiUrl()}",
+  apiKey: process.env.LOOM_PREVIEW_API_KEY, // optional, required for ?preview=true
+});
+
+const { entries: posts } = await loom.collection("posts").list();`}
+        </pre>
+      </Card>
+
+      {loading ? (
+        <Card className="p-10 text-center text-sm text-ink-500">Loading API keys…</Card>
+      ) : keys.length === 0 ? (
+        <EmptyState
+          icon={<KeyRoundIcon className="h-5 w-5" />}
+          title="No API keys yet"
+          description="Create a preview key to test unpublished drafts inside your TanStack Start website."
+          action={
+            <Button variant="solid" onClick={() => setCreateOpen(true)}>
+              <PlusIcon className="h-4 w-4" aria-hidden="true" />
+              Create API Key
+            </Button>
+          }
+        />
+      ) : (
+        <Card className="divide-y divide-linen-200 overflow-hidden">
+          {keys.map((key) => (
+            <div
+              key={key.id}
+              className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between"
+            >
+              <div className="space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="text-sm font-semibold text-ink-950">{key.name}</p>
+                  <code className="rounded-md bg-linen-100 px-2 py-0.5 font-mono text-[11px] text-ink-700">
+                    {key.keyPrefix}…
+                  </code>
+                  {key.revokedAt ? (
+                    <Badge tone="terracotta">Revoked</Badge>
+                  ) : (
+                    <Badge tone="sage">Active</Badge>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-2 text-xs text-ink-500">
+                  <span>Scopes: {key.scopes.join(", ")}</span>
+                  <span>·</span>
+                  <span>Created {new Date(key.createdAt).toLocaleDateString()}</span>
+                  {key.lastUsedAt ? (
+                    <>
+                      <span>·</span>
+                      <span>Last used {new Date(key.lastUsedAt).toLocaleDateString()}</span>
+                    </>
+                  ) : null}
+                </div>
+              </div>
+
+              {!key.revokedAt ? (
+                <ConfirmDialog
+                  title={`Revoke “${key.name}”?`}
+                  description="Any app using this Bearer key will immediately lose draft preview access."
+                  confirmLabel="Revoke key"
+                  onConfirm={() => handleRevoke(key.id)}
+                  trigger={
+                    <Button size="sm" variant="secondary">
+                      <ShieldOffIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                      Revoke
+                    </Button>
+                  }
+                />
+              ) : null}
+            </div>
+          ))}
+        </Card>
+      )}
+
+      {/* Create Key Modal */}
+      <ModalDialog
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        title={createdSecret ? "Save your secret key" : "Create Delivery API Key"}
+        description={
+          createdSecret
+            ? "This secret is shown only once. Store it in your environment variables."
+            : "Keys are SHA-256 hashed in D1 so Loom never stores the raw token."
+        }
+      >
+        {createdSecret ? (
+          <div className="space-y-4">
+            <div className="flex items-center gap-2 rounded-xl border border-linen-300 bg-linen-50 p-3">
+              <code className="flex-1 break-all font-mono text-xs text-ink-950">
+                {createdSecret}
+              </code>
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  void navigator.clipboard?.writeText(createdSecret);
+                  loomToast("Copied API key");
+                }}
+              >
+                <CopyIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                Copy
+              </Button>
+            </div>
+            <div className="flex justify-end">
+              <Button variant="solid" onClick={() => setCreateOpen(false)}>
+                Done
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <form onSubmit={handleCreate} className="space-y-4">
+            <Field>
+              <FieldLabel required>Key Name</FieldLabel>
+              <Input
+                placeholder="Website Preview Environment"
+                value={name}
+                onValueChange={setName}
+              />
+            </Field>
+            <SwitchControl
+              label="Allow Draft Preview"
+              description="Permit fetching unpublished drafts via ?preview=true."
+              checked={allowDrafts}
+              onCheckedChange={setAllowDrafts}
+            />
+            <div className="flex justify-end gap-2 pt-2">
+              <Button variant="secondary" onClick={() => setCreateOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" variant="solid" disabled={!name.trim()}>
+                Generate Key
+              </Button>
+            </div>
+          </form>
+        )}
+      </ModalDialog>
+    </div>
+  );
+}
