@@ -67,3 +67,13 @@ pnpm check   # vp check (Oxfmt + type-aware Cloudflare Oxlint) + workspace & roo
 pnpm test    # vp test run (Vitest 5 via vite-plus)
 pnpm build   # builds apps/studio and apps/web via Turborepo + Vite 8 + Cloudflare plugin
 ```
+
+## Agent skills
+
+### Issue tracker
+
+GitHub Issues in `mastery-la/loom` via the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Domain docs
+
+Single-context layout (`GLOSSARY.md` and `docs/adr/` at the repo root, created lazily). See `docs/agents/domain.md`.
