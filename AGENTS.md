@@ -61,7 +61,7 @@ For UI, layout, modal, or CSS changes, also run a live visual check with `agent-
 ## Agent Skills & Docs
 
 - **Architecture & Blood `0.0.25` Handbook**: `docs/architecture.md` (single-Worker topology, JSPI pool contract, `blood-web` idioms, gotchas).
-- **Agent-Native Roadmap & Airtable Migration Playbook**: `docs/roadmap-agent-native.md` (pre-rendering, GoodAuth v2, MCP agent surface, full Cloudflare primitives, Airtable-to-Blood port steps).
+- **Agent-Native Roadmap & Airtable Migration Playbook**: `docs/roadmap-agent-native.md` (dynamic Tier 0 SSR + edge caching, GoodAuth v2, MCP agent surface, full Cloudflare primitives, Airtable-to-Blood port steps).
 - **Ubiquitous Vocabulary**: `GLOSSARY.md` (single-context domain layout per `docs/agents/domain.md`).
 - **Visual Verification**: `docs/agents/visual-verification.md`.
 - **Issue Tracker**: GitHub Issues in `mastery-la/loom` via `gh` CLI (`docs/agents/issue-tracker.md`).

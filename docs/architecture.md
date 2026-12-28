@@ -32,7 +32,7 @@ Cloudflare Edge (single origin)
 | Binding | Resource | Purpose |
 | --- | --- | --- |
 | `DB` | `D1.Database("LoomDb")` | Per-type ActiveRecord SQLite tables migrated from `migrations/` |
-| `MEDIA` | `R2.Bucket("LoomMedia")` | Raw uploaded media blobs (and future pre-rendered HTML snapshots) |
+| `MEDIA` | `R2.Bucket("LoomMedia")` | Raw uploaded media blobs (and future scheduled backups) |
 | `IMAGES` | `Images.Images("IMAGES")` | On-the-fly AVIF/WebP resize/fit transforms in `serveMediaStream` |
 | `EMAIL` | `Email.SendEmail("LoomEmail")` | Production OTP delivery via Cloudflare Email Service |
 | `BETTER_AUTH_SECRET` | `ConfigRedacted` | HMAC-SHA256 signing secret for `loom_auth` OTPs |

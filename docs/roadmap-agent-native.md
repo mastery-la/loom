@@ -9,7 +9,7 @@ This document locks in the roadmap to evolve Loom from its current single-Worker
 Every feature should compound along five non-negotiable axes:
 
 1. **Blood-Native & Extractable**: Core capabilities live as standalone, zero-`unsafe` packages under `pkg/` (`loom_wire`, `loom_orm`, `loom_schema`, `loom_auth`, `loom_cms`, `loom_agent`, `loom_ui`) with explicit `caps` and native `blood test` suites on `sql.sqlite.Memory`.
-2. **Zero-Runtime-JS Public Web + Edge Pre-Rendering**: Public websites ship **0 B JS and 0 B WASM** via `apps/web` (`web.View.render_html(..., .Static)`), pre-rendered to static HTML and invalidated automatically on publish so every public hit is sub-10ms at the Cloudflare edge.
+2. **Zero-Runtime-JS Dynamic SSR + Instant Freshness**: Public websites ship **0 B JS and 0 B WASM** via `apps/web` (`web.View.render_html(..., .Static)`), rendered dynamically on the fly from D1 in `worker.wasm`. We intentionally avoid build-time static pre-rendering so edits from Studio or AI agents are live the instant they commit—layering optional Cloudflare Edge Cache API (`caches.default`) with version-keyed or write-triggered invalidation only where high-traffic read amplification calls for it.
 3. **GoodAuth (`pkg/loom_auth` v2)**: Production-grade, extractable Blood auth backed exclusively by Cloudflare WebCrypto + Email Service—covering humans (Email OTP, Passkeys, OAuth/SSO, Turnstile) and agents (scoped tokens, RBAC policies, immutable audit logs).
 4. **Agent-Native First-Class Citizen (`pkg/loom_agent`)**: Every `@derive(sql.Table)` collection and global automatically projects into typed **MCP tools**, structured resources, draft/proposal safety rails, and machine-readable site indexes (`/llms.txt`, `/.well-known/loom-agent.json`).
 5. **Fully Cloudflare-Native**: One Alchemy v2 stack (`alchemy.run.ts`) composing D1, R2, Images, Email Service, Cache API/KV, Queues, Workflows, Workers AI, Vectorize, Durable Objects, and Turnstile behind a single Blood Worker.
@@ -18,18 +18,20 @@ Every feature should compound along five non-negotiable axes:
 
 ## Phased Game Plan (Composable Lego Blocks)
 
-### Phase 1 — Zero-JS Pre-Rendering & Instant Edge Cache Invalidation
+### Phase 1 — Dynamic Tier 0 Speed & Zero-Staleness Edge Caching
 
-Make Tier 0 public pages static-speed while keeping dynamic preview instant:
+Keep every public route **live and immediately consistent** with D1 while minimizing edge latency—no build-time pre-render pipeline or rebuild waits:
 
-- **Build-time & CLI pre-render (`loom-cli prerender`)**:
-  - Boots `apps/web` against D1 (or local SQLite snapshot) and renders every published route (`/`, `/journal`, `/journal/:slug`, `/:slug`, `/sitemap.xml`, `/rss.xml`, `/llms.txt`) into static HTML files.
-  - Stages pre-rendered HTML into Cloudflare Edge Assets (`dist/public/`) or an R2/KV snapshot bucket (`PRERENDER_BUCKET`).
-- **Publish-time incremental re-render & purge**:
-  - Keep `host/worker.mjs` checking `caches.default` (Cloudflare Edge Cache API) with `Cache-Control: public, s-maxage=31536000, stale-while-revalidate=60` and surrogate cache keys (`Cache-Tag: loom:route:<path>, loom:col:<collection>`).
-  - When `loom_cms` saves, publishes, unpublishes, or updates a global, enqueue affected routes (or re-render directly into R2/KV + purge Cloudflare Cache API) so updates go live in <1 second with zero manual rebuild.
+- **Fast dynamic Tier 0 SSR by default**:
+  - `apps/web` renders HTML directly from D1 inside `worker.wasm` (`0 B` JS, single-pass HTML emission).
+  - Add composite SQLite indexes on `(status, published_date DESC)` / `(status, slug)` and batch D1 reads (`DB.batch([...])` over the JSPI bridge) so a full page (site settings + navigation + entries) resolves in a single D1 round trip.
+- **Zero-staleness HTTP & optional Edge Cache**:
+  - Emit strong/weak `ETag` headers derived from a lightweight D1 content generation counter (`site_meta.content_version`, incremented atomically on any publish/global mutation) so repeat hits return instant `304 Not Modified`.
+  - Optionally wrap anonymous `GET` public routes in Cloudflare's Edge Cache API (`caches.default`) keyed by `(path, content_version)` or `stale-while-revalidate` + immediate purge on publish—so adding or editing content via Studio or an agent reflects live immediately with zero rebuild step.
+- **Automatic feeds & SEO endpoints**:
+  - Dynamically render `/sitemap.xml`, `/rss.xml`, and `/llms.txt` straight from published D1 tables so newly added entries appear right away.
 - **Draft preview bypass**:
-  - Authenticated Studio sessions (`loom_session` cookie) or Bearer `read:drafts` tokens bypass pre-rendered cache and hit live Tier 0 Blood SSR.
+  - Authenticated Studio sessions (`loom_session` cookie) or Bearer `read:drafts` tokens always bypass edge caching and render live drafts directly.
 
 ### Phase 2 — Typed Relations, FTS5 Search & CRM Primitives
 
@@ -89,14 +91,14 @@ Extend the `host/worker.mjs` ↔ `apps/worker/host.blood` JSPI bridge (using the
 | Cloudflare Primitive | Status | Loom Role |
 | --- | --- | --- |
 | **Workers + JSPI WASM** | Live | Single-origin Blood runtime (`worker.wasm`) + bounded 4-instance pool |
-| **Edge Static Assets** | Live | `/assets/*` (`studio.wasm`, CSS, `blood-dom.min.js`) + future pre-rendered HTML |
+| **Edge Static Assets** | Live | `/assets/*` (`studio.wasm`, CSS, `blood-dom.min.js`) |
 | **D1 (SQLite)** | Live | Per-type `@derive(sql.Table)` collections, globals, auth, revisions, FTS5 |
-| **R2** | Live | Raw media blobs, pre-rendered HTML cache, scheduled SQL/JSON backups |
+| **R2** | Live | Raw media blobs and scheduled SQL/JSON backups |
 | **Cloudflare Images** | Live | Zero-storage AVIF/WebP resize/fit edge transforms via `/media/:id` |
 | **Email Service (Send)** | Live | `loom_auth` OTPs + future CRM transactional notifications |
 | **Email Routing (Inbound)** | Planned | Turn inbound emails (`leads@`, `support@`) into CRM `Activity` / `Contact` rows automatically |
-| **Cache API / KV** | Planned | Sub-10ms Tier 0 HTML edge caching with publish-time tag invalidation |
-| **Queues** | Planned | Async webhooks, pre-render fan-out, Vectorize re-indexing, batch Airtable/CSV imports |
+| **Cache API (`caches.default`)** | Planned | Optional version-keyed edge caching for hot Tier 0 HTML routes (instant freshness on write) |
+| **Queues** | Planned | Async webhooks, Vectorize re-indexing, batch Airtable/CSV imports |
 | **Workflows** | Planned | Durable multi-step CRM/editorial pipelines (scheduled publish, lead enrichment, approval reminders) |
 | **Workers AI + Vectorize** | Planned | Automatic embeddings on publish for hybrid FTS5 + semantic agent search & auto alt-text |
 | **Durable Objects** | Planned | Real-time Studio presence/edit locks, per-token rate limiters, stateful agent WebSocket sessions |
@@ -144,8 +146,8 @@ Use this exact sequence in a fresh agent session when porting an existing Airtab
 3. Keep public pages **Tier 0 (`0 B` JS, `0 B` WASM)** by default. Only add a tiny progressive-enhancement `<script>` or isolated Tier 2 `blood-web` island if a specific widget genuinely requires client-side interactivity.
 4. Serve every migrated image through `/media/:id?w=...&f=auto` so Cloudflare Images automatically delivers optimal AVIF/WebP sizes with explicit `width` and `height` attributes.
 
-### Step 5 — Pre-Render, Verify 1:1 Parity & Cut Over
-1. Enable pre-rendering / Edge Cache API for all Tier 0 routes with automatic invalidation on Studio publish.
+### Step 5 — Verify 1:1 Parity, Edge Latency & Cut Over
+1. Confirm batched D1 queries + optional version-keyed `ETag` / Edge Cache API behave cleanly so any Studio edit or new entry shows up immediately on the live public site.
 2. Run the full verification gate:
    ```bash
    blood check && blood lint && blood test && pnpm build
