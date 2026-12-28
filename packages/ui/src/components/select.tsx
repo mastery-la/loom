@@ -45,7 +45,7 @@ export function SelectField({
       <SelectTrigger
         aria-label={ariaLabel}
         className={cn(
-          "text-label-primary flex h-9.5 w-full cursor-pointer items-center justify-between gap-2 rounded-[10px] border border-black/[0.12] bg-white px-3 text-[13.5px] shadow-[inset_0_1px_1px_rgba(0,0,0,0.02)] transition-all",
+          "text-label-primary flex h-9.5 w-full cursor-pointer items-center justify-between gap-2 rounded-[10px] border border-black/[0.12] bg-white px-3 text-[13.5px] shadow-[inset_0_1px_1px_rgba(0,0,0,0.02)] transition-[border-color,box-shadow,background-color] duration-150",
           "focus-visible:border-accent focus-visible:ring-accent/18 hover:border-black/[0.2] focus-visible:ring-[3.5px] focus-visible:outline-none",
           "disabled:bg-fill-subtle disabled:text-label-tertiary disabled:cursor-not-allowed",
           className,

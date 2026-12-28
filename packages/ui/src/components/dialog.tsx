@@ -19,6 +19,7 @@ import {
 import { XIcon } from "lucide-react";
 
 import { cn } from "../cn.ts";
+import { buttonVariants } from "./button.tsx";
 
 import type { ReactNode } from "react";
 
@@ -61,7 +62,7 @@ export function ModalDialog({
           </div>
           <DialogClose
             aria-label="Close dialog"
-            className="text-label-secondary hover:text-label-primary cursor-pointer rounded-full bg-black/[0.05] p-1.5 transition-colors hover:bg-black/[0.09]"
+            className="text-label-secondary hover:text-label-primary focus-visible:outline-accent cursor-pointer rounded-full bg-black/[0.05] p-1.5 transition-[background-color,color,transform] duration-150 hover:bg-black/[0.09] focus-visible:outline-2 focus-visible:outline-offset-2 active:scale-[0.95] motion-reduce:active:scale-100"
           >
             <XIcon className="h-3.5 w-3.5" aria-hidden="true" />
           </DialogClose>
@@ -109,13 +110,13 @@ export function ConfirmDialog({
           </AlertDialogDescription>
         </div>
         <div className="flex items-center justify-end gap-2">
-          <AlertDialogClose className="text-label-primary h-8.5 cursor-pointer rounded-[9px] border border-black/[0.1] bg-white px-3.5 text-[13px] font-medium hover:bg-black/[0.03]">
+          <AlertDialogClose className={buttonVariants({ variant: "secondary" })}>
             {cancelLabel}
           </AlertDialogClose>
           <AlertDialogClose
             value="confirm"
             onClick={() => void onConfirm()}
-            className="bg-system-red-solid h-8.5 cursor-pointer rounded-[9px] px-3.5 text-[13px] font-medium text-white hover:opacity-92"
+            className={buttonVariants({ variant: "danger" })}
           >
             {confirmLabel}
           </AlertDialogClose>

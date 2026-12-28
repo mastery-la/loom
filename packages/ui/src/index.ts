@@ -1,6 +1,6 @@
 export { cn } from "./cn.ts";
 export { LoomMark, LoomWordmark } from "./components/brand.tsx";
-export { Button } from "./components/button.tsx";
+export { Button, buttonVariants } from "./components/button.tsx";
 export { CommandPalette } from "./components/command-palette.tsx";
 export { ConfirmDialog, ModalDialog } from "./components/dialog.tsx";
 export {

@@ -81,11 +81,13 @@ export function PageHeader({
     <div className="flex flex-col gap-4 pb-2 sm:flex-row sm:items-end sm:justify-between">
       <div className="space-y-1">
         {eyebrow ? <p className="text-label-secondary text-xs font-medium">{eyebrow}</p> : null}
-        <h1 className="text-label-primary text-[28px] leading-tight font-semibold tracking-[-0.03em]">
+        <h1 className="text-label-primary text-[28px] leading-tight font-semibold tracking-[-0.03em] text-balance">
           {title}
         </h1>
         {description ? (
-          <p className="text-label-secondary max-w-xl text-sm leading-relaxed">{description}</p>
+          <p className="text-label-secondary max-w-xl text-sm leading-relaxed text-pretty">
+            {description}
+          </p>
         ) : null}
       </div>
       {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}

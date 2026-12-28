@@ -49,16 +49,16 @@ export function CommandPalette({
     <Dialog open={open} onOpenChange={(next) => setOpen(next)}>
       <DialogTrigger
         shortcut="mod+k"
-        className="text-label-secondary hover:text-label-primary flex h-8.5 w-full cursor-pointer items-center justify-between gap-2 rounded-[9px] bg-black/[0.05] px-2.5 text-[13px] transition-colors hover:bg-black/[0.075]"
+        className="text-label-secondary hover:text-label-primary focus-visible:outline-accent flex h-8.5 w-full cursor-pointer items-center justify-between gap-2 rounded-[9px] bg-black/[0.05] px-2.5 text-[13px] transition-[background-color,color] duration-150 hover:bg-black/[0.075] focus-visible:outline-2 focus-visible:outline-offset-2 active:scale-[0.985] motion-reduce:active:scale-100"
       >
         <span className="inline-flex items-center gap-2 truncate">
           <SearchIcon className="text-label-tertiary h-3.5 w-3.5 shrink-0" aria-hidden="true" />
           <span className="truncate">Search</span>
         </span>
-        <Kbd>⌘K</Kbd>
+        <Kbd>⌘&nbsp;K</Kbd>
       </DialogTrigger>
-      <DialogBackdrop />
-      <DialogContent className="w-[min(92vw,34rem)] overflow-hidden p-0">
+      <DialogBackdrop data-instant="" />
+      <DialogContent data-instant="" className="w-[min(92vw,34rem)] overflow-hidden p-0">
         <DialogTitle className="sr-only">Command palette</DialogTitle>
         <Command
           onAction={(value) => {
@@ -72,11 +72,12 @@ export function CommandPalette({
             }
           }}
         >
-          <div className="flex items-center gap-2.5 border-b border-black/[0.08] px-4 py-3">
+          <div className="focus-within:border-accent/40 flex items-center gap-2.5 border-b border-black/[0.08] px-4 py-3 transition-colors duration-150">
             <SearchIcon className="text-label-tertiary h-4 w-4 shrink-0" aria-hidden="true" />
             <CommandInput
               aria-label="Search Loom Studio commands"
               placeholder={placeholder}
+              spellCheck={false}
               className="text-label-primary placeholder:text-label-tertiary w-full bg-transparent text-[15px] focus:outline-none"
             />
             <Kbd>Esc</Kbd>
@@ -86,7 +87,7 @@ export function CommandPalette({
             No matching results.
           </CommandEmpty>
 
-          <CommandList className="max-h-80 overflow-y-auto p-2">
+          <CommandList className="max-h-80 overflow-y-auto overscroll-contain p-2">
             {groups.map((group, index) => (
               <Fragment key={group.label}>
                 {index > 0 ? <CommandSeparator className="my-1.5 h-px bg-black/[0.06]" /> : null}
