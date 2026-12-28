@@ -14,7 +14,8 @@ function isPublicDeliveryPath(pathname: string): boolean {
     pathname === "/health" ||
     pathname === "/api/schema" ||
     pathname.startsWith("/api/content/") ||
-    pathname.startsWith("/api/media/")
+    pathname.startsWith("/api/globals/") ||
+    pathname.startsWith("/media/")
   );
 }
 
