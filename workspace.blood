@@ -5,6 +5,7 @@ Workspace {
         "pkg/loom_wire",
         "pkg/loom_orm",
         "pkg/loom_schema",
+        "pkg/loom_auth",
     ]
     grants: [
         Grant { via: ["sql.sqlite", "bsqlite"], caps: [.Clock, .Fs, .Random, .Stdio, .Scheduler] }

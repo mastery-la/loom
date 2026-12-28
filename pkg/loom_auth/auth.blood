@@ -1,0 +1,462 @@
+/// Extractable Email OTP + Session + Cookie authentication for Blood (`namespace loom_auth`).
+/// Production Cloudflare Workers provide audited native WebCrypto for `Crypto` and Cloudflare
+/// Email Service for `EmailSender`; native tests provide deterministic fakes + `sql.sqlite.Memory`.
+namespace loom_auth
+
+@derive(Eq, Show)
+pub enum AuthError {
+    InvalidEmail
+    Forbidden { message: str }
+    InvalidOtp { message: str }
+    ExpiredOtp
+    TooManyAttempts
+    Unauthorized { message: str }
+    EmailFailed { message: str }
+    CryptoFailed { message: str }
+    Sql(sql.Error)
+}
+
+// ── Open Capability Services ────────────────────────────────────────────────
+
+/// Host cryptography provider. On Cloudflare Workers, back with audited native WebCrypto
+/// (`crypto.getRandomValues` + `crypto.subtle`) — never unaudited pre-alpha Blood crypto.
+pub service Crypto {
+    fn random_bytes(len: u64) -> Vec<u8> fails { AuthError }
+    fn sha256_hex(data: [u8]) -> str
+    fn hmac_sha256_hex(key: [u8], data: [u8]) -> str
+    fn ct_eq(a: str, b: str) -> bool
+}
+
+/// Outbound OTP email delivery provider.
+pub service EmailSender {
+    fn send_otp(to: str, code: str, purpose: str) fails { AuthError }
+}
+
+/// Wall-clock provider (ms epoch + RFC3339 ISO string).
+pub service WallClock {
+    fn now_ms() -> i64
+    fn now_iso() -> str
+}
+
+// ── Configuration ───────────────────────────────────────────────────────────
+
+@derive(Eq, Show)
+pub struct AuthConfig {
+    pub secret: str
+    pub allowed_emails: str
+    pub cookie_name: str = "loom_session"
+    pub secure_cookie: bool = true
+    pub otp_ttl_ms: i64 = 600_000i64
+    pub otp_max_attempts: i64 = 5i64
+    pub session_ttl_ms: i64 = 1_209_600_000i64
+    pub dev_mode: bool = false
+}
+
+// ── ActiveRecord SQL Tables (`@derive(sql.Table)`) ──────────────────────────
+
+@derive(sql.Table, std.Json, Eq, Show)
+@sql.Table(name: "auth_users")
+pub struct AuthUser {
+    @sql.Table(pk: true) pub id: str
+    @sql.Table(unique: true) pub email: str
+    pub name: str
+    @sql.Table(default_expr: "'editor'") pub role: str
+    @sql.Table(default_expr: "1") pub email_verified: bool
+    pub created_at: str
+    pub updated_at: str
+}
+
+@derive(sql.Table, std.Json, Eq, Show)
+@sql.Table(name: "auth_sessions")
+pub struct AuthSession {
+    @sql.Table(pk: true) pub id: str
+    pub user_id: str
+    @sql.Table(unique: true) pub token_hash: str
+    pub expires_at_ms: i64
+    pub ip_address: Option<str>
+    pub user_agent: Option<str>
+    pub created_at: str
+    pub updated_at: str
+}
+
+@derive(sql.Table, std.Json, Eq, Show)
+@sql.Table(name: "auth_otps")
+pub struct AuthOtp {
+    @sql.Table(pk: true) pub id: str
+    pub email: str
+    pub purpose: str
+    pub code_hash: str
+    @sql.Table(default_expr: "0") pub attempts: i64
+    @sql.Table(default_expr: "5") pub max_attempts: i64
+    pub expires_at_ms: i64
+    pub consumed_at: Option<str>
+    pub created_at: str
+}
+
+pub fn auth_ddl_statements() -> Vec<str> {
+    [
+        AuthUser.create_table_sql(.Sqlite),
+        AuthSession.create_table_sql(.Sqlite),
+        "CREATE INDEX IF NOT EXISTS auth_sessions_user_idx ON auth_sessions(user_id)",
+        "CREATE INDEX IF NOT EXISTS auth_sessions_token_idx ON auth_sessions(token_hash)",
+        AuthOtp.create_table_sql(.Sqlite),
+        "CREATE INDEX IF NOT EXISTS auth_otps_email_idx ON auth_otps(email, created_at DESC)",
+    ]
+}
+
+pub fn auth_ddl_sql() -> str {
+    let stmts = auth_ddl_statements()
+    let out = std.bytes.Bytes.with_capacity(1024u64)
+    for i in 0u64..stmts.len() {
+        out.push_str(stmts[i])
+        out.push_str(";\n\n")
+    }
+    std.text.from_utf8_lossy(out.view_of())
+}
+
+// ── Output Types ────────────────────────────────────────────────────────────
+
+@derive(Eq, Show)
+pub struct OtpIssued {
+    pub email: str
+    pub dev_code: Option<str>
+}
+
+@derive(Eq, Show)
+pub struct SignedIn {
+    pub user: AuthUser
+    pub token: str
+    pub set_cookie: str
+}
+
+// ── Helpers ─────────────────────────────────────────────────────────────────
+
+pub fn normalize_email(raw: str) -> str fails { AuthError } {
+    let trimmed = raw.trim()
+    let out = std.bytes.Bytes.with_capacity(trimmed.len())
+    let at_count: u64 = 0u64
+    let at_pos: u64 = 0u64
+    for i in 0u64..trimmed.len() {
+        let b = trimmed.byte(i)
+        if b == ' ' || b == '\t' || b == '\r' || b == '\n' { fail .InvalidEmail }
+        let lower: u8 = if b >= 'A' && b <= 'Z' { b + 32u8 } else { b }
+        if lower == '@' {
+            at_count += 1u64
+            at_pos = i
+        }
+        out.push_byte(lower)
+    }
+    if at_count != 1u64 || at_pos == 0u64 || at_pos + 3u64 >= trimmed.len() {
+        fail .InvalidEmail
+    }
+    let email = std.text.from_utf8_lossy(out.view_of())
+    let domain = email[(at_pos + 1u64)..email.len()]
+    if !domain.contains(".") { fail .InvalidEmail }
+    email
+}
+
+pub fn is_email_allowed(allowed_csv: str, email: str) -> bool {
+    let trimmed = allowed_csv.trim()
+    if trimmed.is_empty() { return true }
+    let parts = trimmed.split(",")
+    let has_any = false
+    for i in 0u64..parts.len() {
+        let p = parts[i].trim()
+        if p.is_empty() { continue }
+        has_any = true
+        if std.text.eq_ignore_ascii_case(p, email) { return true }
+    }
+    !has_any
+}
+
+priv fn hex_nibble(n: u8) -> u8 {
+    if n < 10u8 { '0' + n } else { 'a' + (n - 10u8) }
+}
+
+pub fn bytes_to_hex(bs: [u8]) -> str {
+    let out = std.bytes.Bytes.with_capacity(bs.len() * 2u64)
+    for i in 0u64..bs.len() {
+        let b = bs[i]
+        out.push_byte(hex_nibble((b >> 4u8) & 0x0Fu8))
+        out.push_byte(hex_nibble(b & 0x0Fu8))
+    }
+    std.text.from_utf8_lossy(out.view_of())
+}
+
+pub fn random_id(prefix: str) -> str needs { Crypto } fails { AuthError } {
+    let raw = Crypto.random_bytes(16u64)?
+    let hex = bytes_to_hex(raw.view_of())
+    "${prefix}_${hex}"
+}
+
+priv fn generate_otp_code() -> str needs { Crypto } fails { AuthError } {
+    let raw = Crypto.random_bytes(8u64)?
+    if raw.len() < 4u64 { fail .CryptoFailed { message: "Short CSPRNG output." } }
+    let n: u64 = raw[0].to_u64()
+        | (raw[1].to_u64() << 8u64)
+        | (raw[2].to_u64() << 16u64)
+        | (raw[3].to_u64() << 24u64)
+    let code_num = n % 1_000_000u64
+    let digits = std.bytes.Bytes.with_capacity(6u64)
+    let div: u64 = 100_000u64
+    for _i in 0u64..6u64 {
+        let d = ((code_num / div) % 10u64).to_u8()
+        digits.push_byte('0' + d)
+        div = if div > 1u64 { div / 10u64 } else { 1u64 }
+    }
+    std.text.from_utf8_lossy(digits.view_of())
+}
+
+priv fn default_name_from_email(email: str) -> str {
+    let parts = email.split("@")
+    if parts.len() > 0u64 && !parts[0].is_empty() {
+        parts[0].clone()
+    } else {
+        "Editor"
+    }
+}
+
+pub fn build_session_cookie(cfg: AuthConfig, token: str) -> str {
+    let max_age = cfg.session_ttl_ms / 1000i64
+    let sec = if cfg.secure_cookie { "; Secure" } else { "" }
+    "${cfg.cookie_name}=$token; Path=/; HttpOnly; SameSite=Lax; Max-Age=$max_age$sec"
+}
+
+pub fn build_clear_cookie(cfg: AuthConfig) -> str {
+    let sec = if cfg.secure_cookie { "; Secure" } else { "" }
+    "${cfg.cookie_name}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0$sec"
+}
+
+pub fn extract_cookie(cookie_header: Option<str>, name: str) -> Option<str> {
+    let .Some(raw) = cookie_header else { return .None }
+    let parts = raw.split(";")
+    let prefix = "$name="
+    for i in 0u64..parts.len() {
+        let seg = parts[i].trim()
+        if seg.starts_with(prefix) {
+            let val = seg[prefix.len()..seg.len()].trim()
+            if !val.is_empty() { return .Some(val) }
+        }
+    }
+    .None
+}
+
+/// Validates same-origin CSRF invariants (`Sec-Fetch-Site` + `Origin` vs `Host`).
+pub fn check_same_origin(origin: Option<str>, host: str, sec_fetch_site: Option<str>) -> bool {
+    if sec_fetch_site is .Some(site) {
+        let s = site.trim()
+        if !s.is_empty() && s != "same-origin" && s != "none" {
+            return false
+        }
+    }
+    if origin is .Some(orig) {
+        let o = orig.trim()
+        if o.is_empty() { return true }
+        let expected_https = "https://$host"
+        let expected_http = "http://$host"
+        if !std.text.eq_ignore_ascii_case(o, expected_https)
+            && !std.text.eq_ignore_ascii_case(o, expected_http)
+        {
+            return false
+        }
+    }
+    true
+}
+
+// ── Core Auth Operations ────────────────────────────────────────────────────
+
+pub fn send_otp(cfg: AuthConfig, raw_email: str) -> OtpIssued needs { sql.Db, Crypto, EmailSender, WallClock } fails { AuthError } {
+    let email = normalize_email(raw_email)?
+    if !is_email_allowed(cfg.allowed_emails, email) {
+        fail AuthError.Forbidden { message: "This email address is not authorized to access Loom Studio." }
+    }
+    let code = generate_otp_code()?
+    let now_ms = WallClock.now_ms()
+    let now_iso = WallClock.now_iso()
+    let payload = "$email:$code"
+    let code_hash = Crypto.hmac_sha256_hex(cfg.secret, payload)
+    let id = random_id("otp")?
+
+    try {
+        let _ = sql"UPDATE auth_otps SET consumed_at = $now_iso WHERE email = $email AND consumed_at IS NULL".exec()?
+        let otp_row = AuthOtp {
+            id
+            email: email.clone()
+            purpose: "sign-in"
+            code_hash
+            attempts: 0i64
+            max_attempts: cfg.otp_max_attempts
+            expires_at_ms: now_ms + cfg.otp_ttl_ms
+            consumed_at: .None
+            created_at: now_iso
+        }
+        let _ = AuthOtp.insert(otp_row)?
+    } catch {
+        e => fail AuthError.Sql(e)
+    }
+
+    EmailSender.send_otp(email, code, "sign-in")?
+
+    OtpIssued {
+        email
+        dev_code: if cfg.dev_mode { .Some(code) } else { .None }
+    }
+}
+
+pub fn verify_otp(
+    cfg: AuthConfig,
+    raw_email: str,
+    raw_code: str,
+    ip_address: Option<str>,
+    user_agent: Option<str>,
+) -> SignedIn needs { sql.Db, Crypto, WallClock } fails { AuthError } {
+    let email = normalize_email(raw_email)?
+    if !is_email_allowed(cfg.allowed_emails, email) {
+        fail AuthError.Forbidden { message: "This email address is not authorized to access Loom Studio." }
+    }
+    let code = raw_code.trim()
+    if code.len() != 6u64 {
+        fail AuthError.InvalidOtp { message: "Enter the 6-digit verification code." }
+    }
+
+    let now_ms = WallClock.now_ms()
+    let now_iso = WallClock.now_iso()
+
+    let maybe_otp: Option<AuthOtp> = try {
+        sql"SELECT ${AuthOtp.cols()} FROM ${AuthOtp.table()} WHERE email = $email AND consumed_at IS NULL ORDER BY created_at DESC LIMIT 1".query_opt<AuthOtp>()?
+    } catch {
+        e => fail AuthError.Sql(e)
+    }
+    let .Some(otp_row) = maybe_otp else {
+        fail AuthError.InvalidOtp { message: "No active verification code found. Request a new code." }
+    }
+
+    if now_ms > otp_row.expires_at_ms {
+        fail AuthError.ExpiredOtp
+    }
+    if otp_row.attempts >= otp_row.max_attempts {
+        fail AuthError.TooManyAttempts
+    }
+
+    let expected_hash = Crypto.hmac_sha256_hex(cfg.secret, "$email:$code")
+    if !Crypto.ct_eq(expected_hash, otp_row.code_hash) {
+        let next_attempts = otp_row.attempts + 1i64
+        try {
+            let _ = sql"UPDATE auth_otps SET attempts = $next_attempts WHERE id = ${otp_row.id}".exec()?
+        } catch {
+            e => fail AuthError.Sql(e)
+        }
+        fail AuthError.InvalidOtp { message: "Incorrect verification code." }
+    }
+
+    try {
+        let _ = sql"UPDATE auth_otps SET consumed_at = $now_iso WHERE id = ${otp_row.id}".exec()?
+    } catch {
+        e => fail AuthError.Sql(e)
+    }
+
+    // Upsert AuthUser
+    let existing_user: Option<AuthUser> = try {
+        sql"SELECT ${AuthUser.cols()} FROM ${AuthUser.table()} WHERE email = $email LIMIT 1".query_opt<AuthUser>()?
+    } catch {
+        e => fail AuthError.Sql(e)
+    }
+
+    let user = match existing_user {
+        .Some(u) => u,
+        .None => {
+            let uid = random_id("usr")?
+            let u = AuthUser {
+                id: uid
+                email: email.clone()
+                name: default_name_from_email(email)
+                role: "admin"
+                email_verified: true
+                created_at: now_iso.clone()
+                updated_at: now_iso.clone()
+            }
+            try {
+                let _ = AuthUser.insert(u)?
+            } catch {
+                e => fail AuthError.Sql(e)
+            }
+            u
+        }
+    }
+
+    // Mint 32-byte random session token (stored only as SHA-256 hash)
+    let raw_tok = Crypto.random_bytes(32u64)?
+    let token = bytes_to_hex(raw_tok.view_of())
+    let token_hash = Crypto.sha256_hex(token)
+    let sid = random_id("ses")?
+
+    let sess = AuthSession {
+        id: sid
+        user_id: user.id.clone()
+        token_hash
+        expires_at_ms: now_ms + cfg.session_ttl_ms
+        ip_address: ip_address.clone()
+        user_agent: user_agent.clone()
+        created_at: now_iso.clone()
+        updated_at: now_iso
+    }
+    try {
+        let _ = AuthSession.insert(sess)?
+    } catch {
+        e => fail AuthError.Sql(e)
+    }
+
+    SignedIn {
+        user
+        token: token.clone()
+        set_cookie: build_session_cookie(cfg, token)
+    }
+}
+
+pub fn get_session(cfg: AuthConfig, cookie_header: Option<str>) -> Option<AuthUser> needs { sql.Db, Crypto, WallClock } fails { AuthError } {
+    let .Some(token) = extract_cookie(cookie_header, cfg.cookie_name) else {
+        return .None
+    }
+    let token_hash = Crypto.sha256_hex(token)
+    let now_ms = WallClock.now_ms()
+
+    let maybe_sess: Option<AuthSession> = try {
+        sql"SELECT ${AuthSession.cols()} FROM ${AuthSession.table()} WHERE token_hash = $token_hash LIMIT 1".query_opt<AuthSession>()?
+    } catch {
+        e => fail AuthError.Sql(e)
+    }
+    let .Some(sess) = maybe_sess else { return .None }
+    if now_ms > sess.expires_at_ms {
+        return .None
+    }
+
+    let maybe_user: Option<AuthUser> = try {
+        AuthUser.find(sess.user_id)?
+    } catch {
+        e => fail AuthError.Sql(e)
+    }
+    let .Some(user) = maybe_user else { return .None }
+    if !is_email_allowed(cfg.allowed_emails, user.email) {
+        return .None
+    }
+    .Some(user)
+}
+
+pub fn require_user(cfg: AuthConfig, cookie_header: Option<str>) -> AuthUser needs { sql.Db, Crypto, WallClock } fails { AuthError } {
+    let .Some(u) = get_session(cfg, cookie_header)? else {
+        fail AuthError.Unauthorized { message: "Sign in to Loom Studio to perform this action." }
+    }
+    u
+}
+
+pub fn sign_out(cfg: AuthConfig, cookie_header: Option<str>) -> str needs { sql.Db, Crypto } fails { AuthError } {
+    if extract_cookie(cookie_header, cfg.cookie_name) is .Some(token) {
+        let token_hash = Crypto.sha256_hex(token)
+        try {
+            let _ = sql"DELETE FROM auth_sessions WHERE token_hash = $token_hash".exec()?
+        } catch {
+            e => fail AuthError.Sql(e)
+        }
+    }
+    build_clear_cookie(cfg)
+}

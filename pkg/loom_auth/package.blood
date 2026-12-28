@@ -1,0 +1,15 @@
+/// Standalone, extractable Email OTP + Cookie Session authentication package for Blood.
+/// Pure capability-parameterized core (`needs { sql.Db, Crypto, EmailSender, WallClock }`).
+/// Extract via: `blood pkg add github:mastery-la/loom@v0.1.0 --path pkg/loom_auth`
+Package {
+    name: "loom_auth"
+    src: "."
+    deps: [
+        Dep { name: "sql", source: .Blood, caps: [.Clock] }
+    ]
+    test_deps: [
+        Dep { name: "sql.sqlite", source: .Blood, caps: [.Clock, .Fs, .Random, .Stdio, .Scheduler] }
+    ]
+    caps: [.Clock]
+    test_caps: [.Clock, .Fs, .Random, .Stdio, .Scheduler]
+}

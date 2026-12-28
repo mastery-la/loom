@@ -1,0 +1,159 @@
+namespace loom_auth
+
+// Deterministic in-memory test layers (zero network, zero Cloudflare, zero unaudited prod crypto)
+
+priv struct TestState {
+    pub counter: u64
+    pub now_ms: i64
+    pub last_email: str
+    pub last_code: str
+}
+
+priv service TestCtl {
+    fn set_now_ms(ms: i64)
+    fn last_code() -> str
+}
+
+@overflow(wrap)
+priv fn fnv_mix(seed: u64, data: [u8]) -> u64 {
+    let acc: u64 = seed
+    for i in 0u64..data.len() {
+        acc = (acc ^ data[i].to_u64()) * 1099511628211u64
+    }
+    acc
+}
+
+priv layer TestAuthEnv: Crypto, EmailSender, WallClock, TestCtl {
+    let st: std.sync.Mutex<TestState> = std.sync.Mutex.new(TestState {
+        counter: 1u64
+        now_ms: 1_766_900_000_000i64
+        last_email: ""
+        last_code: ""
+    })
+
+    fn random_bytes(len: u64) -> Vec<u8> fails { AuthError } {
+        st.with { mut s =>
+            let seed = s.counter
+            s.counter += 1u64
+            let out: Vec<u8> = Vec.with_capacity<u8>(len)
+            for i in 0u64..len {
+                out.push(((seed * 31u64 + i * 17u64 + 7u64) & 0xFFu64).to_u8())
+            }
+            out
+        }
+    }
+
+    fn sha256_hex(data: [u8]) -> str {
+        let acc = fnv_mix(14695981039346656037u64, data)
+        "testsha_${acc}_${data.len()}"
+    }
+
+    fn hmac_sha256_hex(key: [u8], data: [u8]) -> str {
+        let h1 = fnv_mix(14695981039346656037u64, key)
+        let h2 = fnv_mix(h1, data)
+        "testhmac_${h2}_${data.len()}"
+    }
+
+    fn ct_eq(a: str, b: str) -> bool { a == b }
+
+    fn send_otp(to: str, code: str, _purpose: str) fails { AuthError } {
+        st.with { mut s =>
+            s.last_email = to.clone()
+            s.last_code = code.clone()
+        }
+    }
+
+    fn now_ms() -> i64 {
+        st.with { s => s.now_ms }
+    }
+
+    fn now_iso() -> str {
+        "2026-12-28T09:00:00Z"
+    }
+
+    fn set_now_ms(ms: i64) {
+        st.with { mut s => s.now_ms = ms }
+    }
+
+    fn last_code() -> str {
+        st.with { s => s.last_code.clone() }
+    }
+}
+
+test "Full OTP sign-in, session lookup, and sign-out lifecycle" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory, TestAuthEnv } {
+        sql.exec_script(auth_ddl_sql())?
+        let cfg = AuthConfig {
+            secret: "test-secret-32-chars-minimum-0000"
+            allowed_emails: "admin@loom.dev"
+            secure_cookie: false
+            dev_mode: true
+        }
+
+        // Non-allowlisted email rejected before sending OTP
+        let denied = try send_otp(cfg, "intruder@evil.com")
+        assert denied is .Err(.Forbidden { .. })
+
+        // Allowlisted email receives 6-digit OTP
+        let issued = send_otp(cfg, "ADMIN@LOOM.DEV")?
+        assert issued.email == "admin@loom.dev"
+        let code = TestCtl.last_code()
+        assert code.len() == 6u64
+
+        // Wrong code fails and increments attempts
+        let wrong = try verify_otp(cfg, "admin@loom.dev", "000000", .None, .None)
+        assert wrong is .Err(.InvalidOtp { .. })
+
+        // Correct code creates user + session cookie
+        let signed = verify_otp(cfg, "admin@loom.dev", code, .Some("127.0.0.1"), .Some("TestUA"))?
+        assert signed.user.email == "admin@loom.dev"
+        assert signed.set_cookie.contains("loom_session=")
+        assert signed.set_cookie.contains("HttpOnly")
+
+        // Session lookup succeeds
+        let cookie_hdr: Option<str> = .Some("foo=bar; loom_session=${signed.token}")
+        let authed = require_user(cfg, cookie_hdr)?
+        assert authed.id == signed.user.id
+
+        // Reusing consumed OTP fails
+        let reuse = try verify_otp(cfg, "admin@loom.dev", code, .None, .None)
+        assert reuse is .Err(.InvalidOtp { .. })
+
+        // Sign out revokes session
+        let clear = sign_out(cfg, cookie_hdr)?
+        assert clear.contains("Max-Age=0")
+        assert get_session(cfg, cookie_hdr)? is .None
+    }
+}
+
+test "OTP lockout after max attempts and expiry enforcement" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory, TestAuthEnv } {
+        sql.exec_script(auth_ddl_sql())?
+        let cfg = AuthConfig {
+            secret: "test-secret"
+            allowed_emails: ""
+            otp_max_attempts: 2i64
+            otp_ttl_ms: 10_000i64
+        }
+
+        let _ = send_otp(cfg, "editor@loom.dev")?
+        let code = TestCtl.last_code()
+        let _ = try verify_otp(cfg, "editor@loom.dev", "111111", .None, .None)
+        let _ = try verify_otp(cfg, "editor@loom.dev", "222222", .None, .None)
+        let locked = try verify_otp(cfg, "editor@loom.dev", code, .None, .None)
+        assert locked is .Err(.TooManyAttempts)
+
+        // Fresh OTP then expire clock
+        let _ = send_otp(cfg, "editor@loom.dev")?
+        let code2 = TestCtl.last_code()
+        TestCtl.set_now_ms(1_766_900_050_000i64)
+        let expired = try verify_otp(cfg, "editor@loom.dev", code2, .None, .None)
+        assert expired is .Err(.ExpiredOtp)
+    }
+}
+
+test "CSRF same-origin validation" {
+    assert check_same_origin(.Some("https://loom.dev"), "loom.dev", .Some("same-origin"))
+    assert !check_same_origin(.Some("https://evil.com"), "loom.dev", .Some("cross-site"))
+    assert !check_same_origin(.Some("https://evil.com"), "loom.dev", .None)
+}
