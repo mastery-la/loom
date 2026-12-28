@@ -18,7 +18,7 @@ Self-hosted **Cloudflare CMS** monorepo template written **full-stack in [Blood]
 
 ## Prerequisites
 
-- [Blood](https://blood-lang.org) `0.0.25` (`curl -fsSL https://blood-lang.org/install.sh | sh`)
+- [Blood](https://blood-lang.org) `0.0.25` (`curl -fsSL https://blood-lang.org/install.sh | sh -s -- --version 0.0.25`)
 - LLVM `clang` + `wasm-ld` (`brew install llvm lld` on macOS)
 - Node.js `>= 22.12` + `pnpm` (for Alchemy v2 IaC)
 
