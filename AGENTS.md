@@ -49,8 +49,9 @@ export PATH="$HOME/.blood/bin:$PATH"
 export BLOOD_CC="/opt/homebrew/opt/llvm/bin/clang"
 export BLOOD_WASM_LD="/opt/homebrew/bin/wasm-ld"
 
+blood pkg fetch  # required once on fresh checkouts to populate provenance receipts from package.lock
 blood check      # typecheck + capability/borrow verification across all workspace members
-blood lint       # Blood linter across workspace
+blood lint       # Blood linter across workspace (must be 0 findings)
 blood test       # native test suite (wire, ORM, ActiveRecord D1 schema, Auth OTP, CMS, UI, Tier 0 Web, Studio)
 pnpm build       # compiles loom-cli, emits D1 migrations, stages assets, builds studio.wasm & worker.wasm, runs verify
 ```
@@ -59,7 +60,10 @@ For UI, layout, modal, or CSS changes, also run a live visual check with `agent-
 
 ## Agent Skills & Docs
 
-- Issue tracker: GitHub Issues in `mastery-la/loom` via `gh` CLI (`docs/agents/issue-tracker.md`).
-- Domain docs: Single-context layout (`docs/agents/domain.md`).
-- Research & architecture notes: `docs/research/blood-lang-port.md`.
-- Visual verification: `docs/agents/visual-verification.md`.
+- **Architecture & Blood `0.0.25` Handbook**: `docs/architecture.md` (single-Worker topology, JSPI pool contract, `blood-web` idioms, gotchas).
+- **Agent-Native Roadmap & Airtable Migration Playbook**: `docs/roadmap-agent-native.md` (pre-rendering, GoodAuth v2, MCP agent surface, full Cloudflare primitives, Airtable-to-Blood port steps).
+- **Ubiquitous Vocabulary**: `GLOSSARY.md` (single-context domain layout per `docs/agents/domain.md`).
+- **Visual Verification**: `docs/agents/visual-verification.md`.
+- **Issue Tracker**: GitHub Issues in `mastery-la/loom` via `gh` CLI (`docs/agents/issue-tracker.md`).
+- **Original Port Research**: `docs/research/blood-lang-port.md`.
+- **Repo Skills (`.agents/skills/`)**: `loom-blood-patterns`, `loom-cloudflare-stack`, `loom-content-schema`, `loom-ui-design`, plus `apple-design`, `emil-design-eng`, `frontend-design`, `web-design-guidelines`.

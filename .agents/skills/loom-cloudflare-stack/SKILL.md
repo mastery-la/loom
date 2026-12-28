@@ -17,6 +17,12 @@ description: Manage Cloudflare resources, the single Blood WASM Worker, JSPI hos
 - Never share a single `WebAssembly.Instance` concurrently across suspended JSPI calls. Always acquire/release through the bounded WASM instance pool in `host/worker.mjs` and discard poisoned instances if a trap occurs.
 - Production cryptography (`loom_auth.Crypto`) MUST execute via Cloudflare Workers' native WebCrypto (`crypto.subtle` / `crypto.getRandomValues`) in `host/worker.mjs` — never swap in unaudited Blood `std.crypto` / `pkg/crypto` / `pkg/jwt`.
 
+### Adding a New Cloudflare Binding (KV, Queues, Workflows, Vectorize, AI, Durable Objects)
+
+1. Provision the resource in `alchemy.run.ts` and bind it in `Worker("Loom", { env: { ... } })`.
+2. Add a `WebAssembly.Suspending(async (...) => { ... })` import (plus a sync `cf_*_take` copy helper if variable-length) to `imports.env` in `host/worker.mjs`.
+3. Declare the import in `extern service CfHost` (`apps/worker/host.blood`), expose it via an open `service` trait in `pkg/` (so `blood test` can fake it natively), and provide the layer inside `bw_handle_http`.
+
 ## Updating D1 Schema & Migrations
 
 1. Edit `@derive(sql.Table)` models in `pkg/loom_schema/models.blood` and DDL in `pkg/loom_schema/active_record.blood`.
