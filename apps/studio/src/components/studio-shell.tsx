@@ -263,15 +263,17 @@ export function StudioShell({
       </div>
 
       <div className="space-y-2 border-t border-black/[0.06] pt-3">
-        <a
-          href={getWebUrl()}
-          target="_blank"
-          rel="noreferrer"
-          className="text-label-secondary hover:text-label-primary focus-visible:outline-accent flex items-center justify-between rounded-[9px] px-2.5 py-1.5 text-xs font-medium transition-[background-color,color] duration-150 hover:bg-black/[0.04] focus-visible:outline-2 focus-visible:outline-offset-2"
-        >
-          <span>Open Website</span>
-          <ArrowUpRightIcon className="h-3.5 w-3.5 opacity-60" aria-hidden="true" />
-        </a>
+        {getWebUrl() ? (
+          <a
+            href={getWebUrl() ?? undefined}
+            target="_blank"
+            rel="noreferrer"
+            className="text-label-secondary hover:text-label-primary focus-visible:outline-accent flex items-center justify-between rounded-[9px] px-2.5 py-1.5 text-xs font-medium transition-[background-color,color] duration-150 hover:bg-black/[0.04] focus-visible:outline-2 focus-visible:outline-offset-2"
+          >
+            <span>Open Website</span>
+            <ArrowUpRightIcon className="h-3.5 w-3.5 opacity-60" aria-hidden="true" />
+          </a>
+        ) : null}
 
         <div className="flex items-center justify-between gap-2 rounded-xl bg-black/[0.04] px-2.5 py-2">
           <div className="flex min-w-0 items-center gap-2.5">

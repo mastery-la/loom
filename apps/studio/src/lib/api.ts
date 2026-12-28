@@ -86,7 +86,7 @@ function isFormDataBody(body: BodyInit | null | undefined): boolean {
 }
 
 async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
-  const baseUrl = getApiUrl();
+  const baseUrl = typeof window !== "undefined" ? "" : getApiUrl();
   const headers = new Headers(init?.headers);
   if (!isFormDataBody(init?.body) && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");

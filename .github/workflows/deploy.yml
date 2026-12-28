@@ -1,0 +1,64 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      stage:
+        description: Alchemy deployment stage
+        required: false
+        default: prod
+        type: string
+
+concurrency:
+  group: deploy-${{ inputs.stage || 'prod' }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      STAGE: ${{ inputs.stage || 'prod' }}
+      LOOM_REMOTE_STATE: "true"
+      LOOM_ENV: production
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
+      LOOM_FROM_EMAIL: ${{ secrets.LOOM_FROM_EMAIL }}
+      LOOM_ADMIN_EMAILS: ${{ secrets.LOOM_ADMIN_EMAILS }}
+      LOOM_DOMAIN: ${{ secrets.LOOM_DOMAIN }}
+      LOOM_ALLOWED_ORIGINS: ${{ secrets.LOOM_ALLOWED_ORIGINS }}
+      LOOM_CF_IMAGES_HASH: ${{ secrets.LOOM_CF_IMAGES_HASH }}
+    steps:
+      - name: Check required Cloudflare & auth secrets
+        run: |
+          missing=""
+          for key in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID BETTER_AUTH_SECRET LOOM_ADMIN_EMAILS; do
+            if [ -z "${!key}" ]; then
+              missing="$missing $key"
+            fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Missing required GitHub Actions secrets:$missing"
+            echo "Add them in GitHub -> Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - run: pnpm test
+
+      - name: Deploy Loom single stack to Cloudflare
+        run: pnpm exec alchemy deploy --stage "$STAGE" --yes --no-input

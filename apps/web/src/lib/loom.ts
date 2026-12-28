@@ -9,9 +9,15 @@ export function getApiUrl(): string {
   return (fromEnv && fromEnv.trim() !== "" ? fromEnv : "http://localhost:8787").replace(/\/+$/, "");
 }
 
-export function getStudioUrl(): string {
+export function getStudioUrl(): string | null {
   const fromEnv = import.meta.env.VITE_LOOM_STUDIO_URL;
-  return (fromEnv && fromEnv.trim() !== "" ? fromEnv : "http://localhost:3001").replace(/\/+$/, "");
+  if (fromEnv && fromEnv.trim() !== "") {
+    return fromEnv.replace(/\/+$/, "");
+  }
+  if (import.meta.env.DEV) {
+    return "http://localhost:1338";
+  }
+  return null;
 }
 
 export function getLoomClient() {

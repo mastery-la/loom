@@ -39,7 +39,17 @@ function buildTrustedOrigins(env: LoomWorkerEnv): (request?: Request) => Array<s
     "http://127.0.0.1:3000",
     "http://127.0.0.1:3001",
   ]);
-  for (const candidate of [env.LOOM_API_URL, env.LOOM_STUDIO_URL, env.LOOM_WEB_URL]) {
+  const extraOrigins = (env.LOOM_ALLOWED_ORIGINS ?? "")
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+
+  for (const candidate of [
+    env.LOOM_API_URL,
+    env.LOOM_STUDIO_URL,
+    env.LOOM_WEB_URL,
+    ...extraOrigins,
+  ]) {
     if (!candidate) {
       continue;
     }
@@ -80,8 +90,9 @@ export class AuthService extends Context.Service<
         const db = createDb(env.DB);
         const allowedEmails = parseAllowedEmails(env.LOOM_ADMIN_EMAILS);
         const baseURL =
-          env.LOOM_API_URL || (requestUrl ? new URL(requestUrl).origin : "http://localhost:8787");
-        const isHttps = baseURL.startsWith("https://");
+          (env.LOOM_API_URL && env.LOOM_API_URL.trim() !== "" ? env.LOOM_API_URL : undefined) ??
+          (requestUrl ? new URL(requestUrl).origin : "http://localhost:8787");
+        const isHttps = env.LOOM_ENV === "production" || baseURL.startsWith("https://");
 
         return betterAuth({
           appName: "Loom Studio",
@@ -103,11 +114,12 @@ export class AuthService extends Context.Service<
             },
           },
           advanced: {
+            useSecureCookies: isHttps,
             ipAddress: {
               ipAddressHeaders: ["cf-connecting-ip", "x-forwarded-for"],
             },
             defaultCookieAttributes: {
-              sameSite: isHttps ? "none" : "lax",
+              sameSite: "lax",
               secure: isHttps,
               httpOnly: true,
             },

@@ -12,6 +12,7 @@ export interface LoomWorkerEnv {
   readonly LOOM_API_URL?: string;
   readonly LOOM_STUDIO_URL?: string;
   readonly LOOM_WEB_URL?: string;
+  readonly LOOM_ALLOWED_ORIGINS?: string;
   readonly LOOM_ENV?: string;
 }
 

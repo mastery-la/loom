@@ -1,10 +1,10 @@
 import { emailOTPClient } from "better-auth/client/plugins";
 import { createAuthClient } from "better-auth/react";
 
-import { getApiUrl } from "./env.ts";
+import { getAuthBaseUrl } from "./env.ts";
 
 export const authClient = createAuthClient({
-  baseURL: getApiUrl(),
+  baseURL: getAuthBaseUrl(),
   fetchOptions: {
     credentials: "include",
   },

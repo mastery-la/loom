@@ -45,6 +45,7 @@ function WebRootLayout() {
   const siteName = settings?.siteName || "Loom";
   const footerNote = settings?.footerNote || "Published with Loom.";
   const announcement = nav?.announcementText?.trim() || "";
+  const studioUrl = getStudioUrl();
 
   const headerLinks = (
     nav?.links as { header?: Array<{ label: string; href: string }> } | undefined
@@ -104,14 +105,16 @@ function WebRootLayout() {
                   ),
                 )}
               </div>
-              <a
-                href={getStudioUrl()}
-                target="_blank"
-                rel="noreferrer"
-                className="text-ink-500 hover:text-ink-900 focus-visible:outline-ink-900 text-xs transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-4"
-              >
-                Studio ↗
-              </a>
+              {studioUrl ? (
+                <a
+                  href={studioUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-ink-500 hover:text-ink-900 focus-visible:outline-ink-900 text-xs transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-4"
+                >
+                  Studio ↗
+                </a>
+              ) : null}
             </nav>
           </div>
         </header>
@@ -127,14 +130,16 @@ function WebRootLayout() {
         <footer className="mx-auto w-full max-w-[680px] px-6 pb-14">
           <div className="border-rule text-ink-500 flex flex-col items-start justify-between gap-2 border-t pt-6 text-xs sm:flex-row sm:items-center">
             <p>{footerNote}</p>
-            <a
-              href={getStudioUrl()}
-              target="_blank"
-              rel="noreferrer"
-              className="hover:text-ink-900 focus-visible:outline-ink-900 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-4"
-            >
-              Loom Studio
-            </a>
+            {studioUrl ? (
+              <a
+                href={studioUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="hover:text-ink-900 focus-visible:outline-ink-900 transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-4"
+              >
+                Loom Studio
+              </a>
+            ) : null}
           </div>
         </footer>
 

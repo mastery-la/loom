@@ -97,20 +97,43 @@ const settings = await loom.global("site-settings").get();
 
 ## Deploying to Cloudflare
 
-1. Configure your `.env` (or CI secrets):
-   - `BETTER_AUTH_SECRET` — 32+ character random secret (`openssl rand -base64 32`)
-   - `LOOM_FROM_EMAIL` — verified sender address onboarded in **Cloudflare Dashboard → Compute → Email Service**
-   - `LOOM_ADMIN_EMAILS` — comma-separated list of editor emails allowed into Loom Studio
-2. Preview the single-stack infrastructure plan:
-   ```bash
-   pnpm plan
-   ```
-3. Deploy D1, migrations, R2, Images binding, Email binding, `apps/api`, `apps/studio`, and `apps/web` together:
-   ```bash
-   pnpm deploy
-   ```
+Loom deploys straight to `*.workers.dev` by default — `apps/studio` proxies `/api/*` same-origin to `apps/api`, so first-party Better Auth cookies work out of the box with zero CORS or cross-site cookie issues. When you're ready for a custom domain, set `LOOM_DOMAIN=yourdomain.com` to automatically attach `yourdomain.com`, `studio.yourdomain.com`, and `api.yourdomain.com`.
 
-> Set `LOOM_REMOTE_STATE=true` (automatic in CI) to store encrypted Alchemy state directly in Cloudflare via `Cloudflare.state()`.
+### 1. Create a Cloudflare API Token
+
+Create a token in **Cloudflare Dashboard → My Profile → API Tokens → Create Custom Token** with Account permissions:
+
+- **Workers Scripts** — Edit
+- **D1** — Edit
+- **Workers R2 Storage** — Edit
+- **Cloudflare Images** — Edit
+- **Account Secrets Store** — Edit _(used by Alchemy's encrypted remote state store)_
+- **Email Sending** — Edit _(if using Cloudflare Email Service for OTP emails)_
+- _(Optional, only when `LOOM_DOMAIN` is set)_ **Zone → Workers Routes: Edit** and **Zone → DNS: Edit**
+
+### 2. Automatic Deploys via GitHub Actions (`.github/workflows/deploy.yml`)
+
+Pushes to `main` automatically run `pnpm check`, `pnpm test`, and `alchemy deploy --stage prod --yes --no-input` using encrypted Cloudflare remote state (`LOOM_REMOTE_STATE=true`).
+
+Add these **Repository Secrets** in GitHub (**Settings → Secrets and variables → Actions**):
+
+| Secret                  | Required | Description                                                                       |
+| ----------------------- | -------- | --------------------------------------------------------------------------------- |
+| `CLOUDFLARE_API_TOKEN`  | Yes      | API token with the permissions above                                              |
+| `CLOUDFLARE_ACCOUNT_ID` | Yes      | Your Cloudflare Account ID                                                        |
+| `BETTER_AUTH_SECRET`    | Yes      | 32+ char random secret (`openssl rand -base64 32`)                                |
+| `LOOM_ADMIN_EMAILS`     | Yes      | Comma-separated emails allowed into Loom Studio                                   |
+| `LOOM_FROM_EMAIL`       | Prod OTP | Verified sender address onboarded in Cloudflare Dashboard → Email → Email Service |
+| `LOOM_DOMAIN`           | Optional | Root domain on Cloudflare (omit to deploy on `*.workers.dev`)                     |
+| `LOOM_ALLOWED_ORIGINS`  | Optional | Extra comma-separated CORS origins for external frontends                         |
+| `LOOM_CF_IMAGES_HASH`   | Optional | Cloudflare Images account hash for `imagedelivery.net` delivery URLs              |
+
+### 3. Manual Deploy from Your Machine
+
+```bash
+pnpm plan:prod     # preview Cloudflare changes against remote state
+pnpm deploy:prod   # provision & deploy D1, R2, Images, Email, API, Web & Studio
+```
 
 ---
 

@@ -22,7 +22,17 @@ function resolveAllowedOrigin(request: Request, env: LoomWorkerEnv): string | nu
     "http://127.0.0.1:3000",
     "http://127.0.0.1:3001",
   ]);
-  for (const candidate of [env.LOOM_STUDIO_URL, env.LOOM_WEB_URL, env.LOOM_API_URL]) {
+  const extraOrigins = (env.LOOM_ALLOWED_ORIGINS ?? "")
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+
+  for (const candidate of [
+    env.LOOM_STUDIO_URL,
+    env.LOOM_WEB_URL,
+    env.LOOM_API_URL,
+    ...extraOrigins,
+  ]) {
     if (!candidate) {
       continue;
     }
