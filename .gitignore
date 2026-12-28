@@ -25,3 +25,6 @@ routeTree.gen.ts
 .DS_Store
 *.log
 *.tsbuildinfo
+
+# Heavy vendored skill assets (139 MB / 3,500+ files — restored via `npx skills install` from skills-lock.json)
+.agents/skills/design-taste-frontend/

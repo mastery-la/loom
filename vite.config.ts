@@ -15,6 +15,7 @@ export default defineConfig({
       "**/.turbo/**",
       "**/routeTree.gen.ts",
       "**/migrations/**",
+      ".agents/skills/**",
     ],
     options: {
       typeAware: true,
@@ -60,6 +61,7 @@ export default defineConfig({
       "**/.turbo/**",
       "**/routeTree.gen.ts",
       "**/migrations/**",
+      ".agents/skills/**",
       "pnpm-lock.yaml",
     ],
   },
