@@ -1,46 +1,25 @@
 {
   "name": "loom",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "scripts": {
+    "build": "blood build loom_cli.main --release -o .local/loom-cli && ./.local/loom-cli migrate && ./.local/loom-cli stage && blood build loom_studio.root --target wasm32-unknown-unknown --emit cdylib --release --opt z -o dist/public/assets/studio.wasm && blood build loom_worker.root --target wasm32-unknown-unknown --emit cdylib --release --opt z -o dist/worker/worker.wasm && ./.local/loom-cli verify",
+    "migrate": "blood build loom_cli.main --release -o .local/loom-cli && ./.local/loom-cli migrate",
+    "check": "blood check && blood lint",
+    "test": "blood test",
     "dev": "alchemy dev",
-    "dev:turbo": "turbo run dev",
     "plan": "alchemy plan",
     "plan:prod": "LOOM_REMOTE_STATE=true alchemy plan --stage prod",
     "deploy": "alchemy deploy",
     "deploy:prod": "LOOM_REMOTE_STATE=true alchemy deploy --stage prod",
-    "destroy": "alchemy destroy",
-    "build": "turbo run build",
-    "typecheck": "turbo run typecheck && tsc --noEmit -p tsconfig.json",
-    "lint": "vp lint",
-    "lint:fix": "vp lint --fix",
-    "fmt": "vp fmt",
-    "fmt:check": "vp fmt --check",
-    "test": "vp test run",
-    "test:watch": "vp test",
-    "staged": "vp staged",
-    "check": "vp check && pnpm typecheck",
-    "clean": "turbo run clean",
-    "db:generate": "pnpm --filter @loom/db db:generate"
+    "destroy": "alchemy destroy"
   },
   "dependencies": {
     "@alchemy.run/cloudflare": "2.0.0-beta.88",
-    "@alchemy.run/frontend-frameworks": "2.0.0-beta.88",
     "@effect/platform-node": "~4.2.0",
     "alchemy": "2.0.0-beta.88",
     "effect": "~4.2.2"
-  },
-  "devDependencies": {
-    "@cloudflare/oxlint-config": "^0.4.0",
-    "@cloudflare/workers-types": "^5.0.0",
-    "@types/node": "^22.15.0",
-    "turbo": "^2.11.17",
-    "typescript": "^5.9.3",
-    "vite": "^8.4.6",
-    "vite-plus": "^1.12.0",
-    "wrangler": "^4.177.0",
-    "ws": "^8.21.0"
   },
   "engines": {
     "node": ">=22.12.0"

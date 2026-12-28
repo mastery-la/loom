@@ -1,0 +1,518 @@
+/// Unified single-Worker HTTP router serving:
+/// - Tier 0 Public Website (`/`, `/journal`, `/journal/:slug`, `/:slug`) — 0 B JS / 0 B WASM
+/// - Studio HTML Shell (`/studio`, `/studio/*`) — mounts `/assets/studio.wasm`
+/// - Binary RPC (`/api/rpc`) — `LOOM` v1 binary protocol over same-origin cookie + CSRF
+/// - Multipart Media Upload (`/api/admin/media`)
+/// - Public Content Delivery API (`/api/content/:col`, `/api/content/:col/:slug`, `/api/globals/:slug`) with CORS
+/// - Edge Media Delivery (`/media/:id?w=&h=&fit=&f=&q=`) delegating R2 + Cloudflare Images stream to host
+namespace loom_worker
+
+pub struct HttpRequest {
+    pub method: str
+    pub path: str
+    pub query: str
+    pub host: str
+    pub cookie: Option<str>
+    pub origin: Option<str>
+    pub sec_fetch_site: Option<str>
+    pub auth_header: Option<str>
+    pub content_type: str
+    pub upload_filename: str
+    pub upload_folder: str
+    pub upload_alt: str
+    pub body: Vec<u8>
+}
+
+pub struct HttpHeader {
+    pub name: str
+    pub value: str
+}
+
+pub enum WorkerReply {
+    Normal { status: u16, headers: Vec<HttpHeader>, body: Vec<u8> }
+    MediaStream {
+        r2_key: str
+        mime_type: str
+        width: u32
+        height: u32
+        fit: str
+        format: str
+        quality: u32
+    }
+}
+
+priv fn opt_if_nonempty(s: str) -> Option<str> {
+    if s.trim().is_empty() { .None } else { .Some(s.clone()) }
+}
+
+priv fn decode_request(raw: [u8]) -> HttpRequest fails { sql.Error } {
+    let pos: u64 = 0u64
+    let method = read_str_lp(raw, mut pos)?
+    let path = read_str_lp(raw, mut pos)?
+    let query = read_str_lp(raw, mut pos)?
+    let host = read_str_lp(raw, mut pos)?
+    let cookie = opt_if_nonempty(read_str_lp(raw, mut pos)?)
+    let origin = opt_if_nonempty(read_str_lp(raw, mut pos)?)
+    let sec_fetch_site = opt_if_nonempty(read_str_lp(raw, mut pos)?)
+    let auth_header = opt_if_nonempty(read_str_lp(raw, mut pos)?)
+    let content_type = read_str_lp(raw, mut pos)?
+    let upload_filename = read_str_lp(raw, mut pos)?
+    let upload_folder = read_str_lp(raw, mut pos)?
+    let upload_alt = read_str_lp(raw, mut pos)?
+    let body_len = read_u32_le(raw, mut pos)?.to_u64()
+    if pos + body_len > raw.len() { fail sql.Error.Decode }
+    let body = raw[pos..(pos + body_len)].to_vec()
+    HttpRequest {
+        method, path, query, host, cookie, origin, sec_fetch_site, auth_header,
+        content_type, upload_filename, upload_folder, upload_alt, body: move body,
+    }
+}
+
+priv fn encode_reply(r: WorkerReply) -> Vec<u8> {
+    let b = std.bytes.Bytes.with_capacity(512u64)
+    match r {
+        .Normal { status, headers, body } => {
+            b.push_byte(0u8)
+            b.push_u16_le(status)
+            b.push_u32_le(headers.len().to_u32())
+            for i in 0u64..headers.len() {
+                push_str_lp(mut b, headers[i].name)
+                push_str_lp(mut b, headers[i].value)
+            }
+            b.push_u32_le(body.len().to_u32())
+            b.push_bytes(body.view_of())
+        }
+        .MediaStream { r2_key, mime_type, width, height, fit, format, quality } => {
+            b.push_byte(1u8)
+            push_str_lp(mut b, r2_key)
+            push_str_lp(mut b, mime_type)
+            b.push_u32_le(width)
+            b.push_u32_le(height)
+            push_str_lp(mut b, fit)
+            push_str_lp(mut b, format)
+            b.push_u32_le(quality)
+        }
+    }
+    std.bytes.Bytes.into_vec(move b)
+}
+
+priv fn reply_html(status: u16, html: str) -> WorkerReply {
+    WorkerReply.Normal {
+        status
+        headers: [
+            HttpHeader { name: "content-type", value: "text/html; charset=utf-8" },
+            HttpHeader { name: "cache-control", value: "no-cache" },
+        ]
+        body: std.bytes.of_str(html)
+    }
+}
+
+priv fn reply_json(status: u16, json: str, public_cors: bool) -> WorkerReply {
+    let hdrs: Vec<HttpHeader> = [
+        HttpHeader { name: "content-type", value: "application/json; charset=utf-8" },
+    ]
+    if public_cors {
+        hdrs.push(HttpHeader { name: "access-control-allow-origin", value: "*" })
+        hdrs.push(HttpHeader { name: "access-control-allow-methods", value: "GET, OPTIONS" })
+        hdrs.push(HttpHeader { name: "access-control-allow-headers", value: "Authorization, Content-Type" })
+    }
+    WorkerReply.Normal { status, headers: move hdrs, body: std.bytes.of_str(json) }
+}
+
+priv fn reply_wire(status: u16, res: loom_wire.StudioRes, extra_cookie: Option<str>) -> WorkerReply {
+    let hdrs: Vec<HttpHeader> = [
+        HttpHeader { name: "content-type", value: "application/x-loom-wire-b64" },
+        HttpHeader { name: "cache-control", value: "no-store" },
+    ]
+    if extra_cookie is .Some(ck) {
+        hdrs.push(HttpHeader { name: "set-cookie", value: ck.clone() })
+    }
+    WorkerReply.Normal {
+        status
+        headers: move hdrs
+        body: std.bytes.of_str(res.encode_b64())
+    }
+}
+
+priv fn load_auth_config() -> loom_auth.AuthConfig needs { CfHost } {
+    let env_mode = env_str("LOOM_ENV", "development")
+    let is_prod = env_mode == "production"
+    loom_auth.AuthConfig {
+        secret: env_str("BETTER_AUTH_SECRET", "loom-dev-secret-change-me-in-production-32chars")
+        allowed_emails: env_str("LOOM_ADMIN_EMAILS", "")
+        cookie_name: "loom_session"
+        secure_cookie: is_prod
+        otp_ttl_ms: 600_000i64
+        otp_max_attempts: 5i64
+        session_ttl_ms: 1_209_600_000i64
+        dev_mode: !is_prod
+    }
+}
+
+priv fn to_user_dto(u: loom_auth.AuthUser) -> loom_wire.UserDto {
+    loom_wire.UserDto {
+        id: u.id.clone()
+        email: u.email.clone()
+        name: u.name.clone()
+        role: u.role.clone()
+    }
+}
+
+priv fn parse_u32_param(q: web.FormData, key: str) -> u32 {
+    let raw = q.get(key) ?? ""
+    let n = std.num.parse_u64(raw.trim()) ?? 0u64
+    if n > 4096u64 { 4096u32 } else { n.to_u32() }
+}
+
+priv fn bearer_token(auth_hdr: Option<str>) -> Option<str> {
+    let .Some(raw) = auth_hdr else { return .None }
+    let t = raw.trim()
+    if t.len() > 7u64 && std.text.eq_ignore_ascii_case(t[0u64..7u64], "Bearer ") {
+        let tok = t[7u64..t.len()].trim()
+        if !tok.is_empty() { return .Some(tok) }
+    }
+    .None
+}
+
+// ── Studio Shell HTML ───────────────────────────────────────────────────────
+
+priv fn render_studio_shell(initial_path: str) -> str {
+    let head = web.Head.new("Loom Studio")
+    head.description = "Self-hosted Cloudflare CMS Studio built in Blood."
+    head.stylesheet("/assets/studio.css")
+    let doc = web.Document.spa_shell(move head, "studio", "/assets/studio.wasm", initial_path)
+    doc.runtime_src = "/assets/blood-dom.min.js"
+    doc.render()
+}
+
+// ── Binary RPC Handler (`/api/rpc`) ─────────────────────────────────────────
+
+priv fn handle_rpc(req: HttpRequest) -> WorkerReply needs { CfHost, sql.Db, loom_cms.MediaStore, loom_auth.Crypto, loom_auth.EmailSender, loom_auth.WallClock } {
+    if req.method != "POST" {
+        return reply_wire(405u16, .Err { status: 405u16, code: "method_not_allowed", message: "Use POST for /api/rpc." }, .None)
+    }
+    if !loom_auth.check_same_origin(req.origin, req.host, req.sec_fetch_site) {
+        return reply_wire(403u16, .Err { status: 403u16, code: "csrf", message: "Cross-origin RPC request rejected." }, .None)
+    }
+
+    let raw_b64 = std.text.from_utf8_lossy(req.body.view_of())
+    let decoded = try loom_wire.StudioReq.decode_b64(raw_b64)
+    let .Ok(rpc) = decoded else {
+        return reply_wire(400u16, .Err { status: 400u16, code: "bad_wire", message: "Malformed LOOM wire frame." }, .None)
+    }
+
+    let cfg = load_auth_config()
+
+    // Unauthenticated Auth RPCs
+    match rpc {
+        .GetSession => {
+            let sess = try loom_auth.get_session(cfg, req.cookie)
+            match sess {
+                .Ok(user_opt) => {
+                    let dto: Option<loom_wire.UserDto> = match user_opt { .Some(u) => .Some(to_user_dto(u)), .None => .None }
+                    return reply_wire(200u16, .Session { user: move dto, dev_mode: cfg.dev_mode }, .None)
+                }
+                .Err(e) => return reply_wire(500u16, .Err { status: 500u16, code: "auth_error", message: "$e" }, .None),
+            }
+        }
+        .SendOtp { email } => {
+            let sent = try loom_auth.send_otp(cfg, email)
+            match sent {
+                .Ok(issued) => return reply_wire(200u16, .OtpSent { dev_code: issued.dev_code }, .None),
+                .Err(.Forbidden { message }) => return reply_wire(403u16, .Err { status: 403u16, code: "forbidden", message }, .None),
+                .Err(.InvalidEmail) => return reply_wire(400u16, .Err { status: 400u16, code: "invalid_email", message: "Enter a valid email address." }, .None),
+                .Err(e) => return reply_wire(500u16, .Err { status: 500u16, code: "otp_error", message: "$e" }, .None),
+            }
+        }
+        .VerifyOtp { email, code } => {
+            let ver = try loom_auth.verify_otp(cfg, email, code, .None, .None)
+            match ver {
+                .Ok(signed) => {
+                    return reply_wire(200u16, .Session { user: .Some(to_user_dto(signed.user)), dev_mode: cfg.dev_mode }, .Some(signed.set_cookie))
+                }
+                .Err(.InvalidOtp { message }) => return reply_wire(400u16, .Err { status: 400u16, code: "invalid_otp", message }, .None),
+                .Err(.ExpiredOtp) => return reply_wire(400u16, .Err { status: 400u16, code: "expired_otp", message: "Verification code expired. Request a new code." }, .None),
+                .Err(.TooManyAttempts) => return reply_wire(429u16, .Err { status: 429u16, code: "too_many_attempts", message: "Too many failed attempts. Request a new code." }, .None),
+                .Err(.Forbidden { message }) => return reply_wire(403u16, .Err { status: 403u16, code: "forbidden", message }, .None),
+                .Err(e) => return reply_wire(500u16, .Err { status: 500u16, code: "verify_error", message: "$e" }, .None),
+            }
+        }
+        .SignOut => {
+            let ck = try loom_auth.sign_out(cfg, req.cookie)
+            let clear = match ck { .Ok(c) => c, .Err(_) => loom_auth.build_clear_cookie(cfg) }
+            return reply_wire(200u16, .Ok, .Some(clear))
+        }
+        _ => ()
+    }
+
+    // Authenticated Studio RPCs
+    let user_res = try loom_auth.require_user(cfg, req.cookie)
+    let .Ok(user) = user_res else {
+        return reply_wire(401u16, .Err { status: 401u16, code: "unauthorized", message: "Sign in to Loom Studio." }, .None)
+    }
+    let actor: Option<str> = .Some(user.id.clone())
+
+    let out: Result<loom_wire.StudioRes, loom_cms.CmsError> = try {
+        match rpc {
+            .GetSchema => loom_wire.StudioRes.Schema(loom_schema.schema_manifest()),
+            .GetStats => {
+                let _ = loom_cms.seed_if_empty()?
+                loom_wire.StudioRes.Stats(loom_cms.get_stats()?)
+            }
+            .SeedDefault => loom_wire.StudioRes.Seeded { seeded: loom_cms.seed_if_empty()? },
+            .ListEntries { collection, status, search, limit, offset } => {
+                let _ = loom_cms.seed_if_empty()?
+                let (entries, total) = loom_cms.list_entries(collection, status, search, limit, offset)?
+                loom_wire.StudioRes.EntryList { entries: move entries, total }
+            }
+            .GetEntry { collection, id } => loom_wire.StudioRes.Entry(loom_cms.get_entry(collection, id)?),
+            .CreateEntry { collection, title, slug, status, fields } => {
+                loom_wire.StudioRes.Entry(loom_cms.create_entry(collection, title, slug, status, fields.view_of(), actor)?)
+            }
+            .UpdateEntry { collection, id, title, slug, status, fields } => {
+                loom_wire.StudioRes.Entry(loom_cms.update_entry(collection, id, title, slug, status, fields.view_of(), actor)?)
+            }
+            .DeleteEntry { collection, id } => {
+                loom_cms.delete_entry(collection, id)?
+                loom_wire.StudioRes.Ok
+            }
+            .ListRevisions { collection, id } => loom_wire.StudioRes.RevisionList(loom_cms.list_revisions(collection, id)?),
+            .RestoreRevision { collection, id, revision_id } => {
+                loom_wire.StudioRes.Entry(loom_cms.restore_revision(collection, id, revision_id, actor)?)
+            }
+            .GetGlobal { slug } => {
+                let _ = loom_cms.seed_if_empty()?
+                loom_wire.StudioRes.Global(loom_cms.get_global(slug)?)
+            }
+            .SaveGlobal { slug, fields } => {
+                loom_wire.StudioRes.Global(loom_cms.save_global(slug, fields.view_of(), actor)?)
+            }
+            .ListMedia { search, folder, limit } => loom_wire.StudioRes.MediaList(loom_cms.list_media(search, folder, limit)?),
+            .UpdateMedia { id, alt, folder } => loom_wire.StudioRes.Media(loom_cms.update_media(id, alt, folder)?),
+            .DeleteMedia { id } => {
+                loom_cms.delete_media(id)?
+                loom_wire.StudioRes.Ok
+            }
+            .ListApiKeys => loom_wire.StudioRes.ApiKeyList(loom_cms.list_api_keys()?),
+            .CreateApiKey { name, scopes } => {
+                let (key, plaintext) = loom_cms.create_api_key(name, scopes.view_of(), actor)?
+                loom_wire.StudioRes.ApiKeyCreated { key, plaintext }
+            }
+            .RevokeApiKey { id } => {
+                loom_cms.revoke_api_key(id)?
+                loom_wire.StudioRes.Ok
+            }
+            .RenderMarkdown { markdown } => loom_wire.StudioRes.Html(md.to_html_with(markdown, md.Options.gfm())),
+            _ => loom_wire.StudioRes.Ok,
+        }
+    }
+
+    match out {
+        .Ok(res) => reply_wire(200u16, res, .None),
+        .Err(e) => reply_wire(e.status_code(), .Err { status: e.status_code(), code: e.error_code(), message: e.message() }, .None),
+    }
+}
+
+// ── Multipart Media Upload (`/api/admin/media`) ─────────────────────────────
+
+priv fn handle_media_upload(req: HttpRequest) -> WorkerReply needs { CfHost, sql.Db, loom_cms.MediaStore, loom_auth.Crypto, loom_auth.WallClock } {
+    if !loom_auth.check_same_origin(req.origin, req.host, req.sec_fetch_site) {
+        return reply_json(403u16, "{\"error\":\"Cross-origin upload rejected.\"}", false)
+    }
+    let cfg = load_auth_config()
+    let user_res = try loom_auth.require_user(cfg, req.cookie)
+    let .Ok(user) = user_res else {
+        return reply_json(401u16, "{\"error\":\"Unauthorized\"}", false)
+    }
+    let up = try loom_cms.upload_media(
+        req.upload_filename,
+        req.content_type,
+        req.body.view_of(),
+        req.upload_alt,
+        req.upload_folder,
+        .Some(user.id),
+    )
+    match up {
+        .Ok(asset) => reply_json(201u16, "{\"asset\":${std.json.encode(asset)}}", false),
+        .Err(e) => reply_json(e.status_code(), "{\"error\":\"${e.message()}\"}", false),
+    }
+}
+
+// ── Public Content Delivery API (`/api/content/*`, `/api/globals/*`) ────────
+
+priv fn authorize_preview(req: HttpRequest, q: web.FormData) -> bool needs { sql.Db, loom_auth.Crypto, loom_auth.WallClock } fails { loom_cms.CmsError } {
+    let want = (q.get("preview") ?? "") == "true"
+    if !want { return false }
+    let .Some(tok) = bearer_token(req.auth_header) else {
+        fail loom_cms.CmsError.Unauthorized { message: "Bearer API key with 'read:drafts' scope required for preview." }
+    }
+    let key_opt = loom_cms.verify_api_key(tok)?
+    let .Some(key) = key_opt else {
+        fail loom_cms.CmsError.Unauthorized { message: "Invalid or revoked API key." }
+    }
+    if !loom_cms.has_scope(key, "read:drafts") {
+        fail loom_cms.CmsError.Unauthorized { message: "API key lacks 'read:drafts' scope." }
+    }
+    true
+}
+
+priv fn handle_delivery(req: HttpRequest) -> WorkerReply needs { sql.Db, loom_auth.Crypto, loom_auth.WallClock } {
+    if req.method == "OPTIONS" {
+        return reply_json(204u16, "", true)
+    }
+    let q = web.form_parse(req.query)
+
+    let out: Result<str, loom_cms.CmsError> = try {
+        let _ = loom_cms.seed_if_empty()?
+        if req.path.starts_with("/api/globals/") {
+            let slug = req.path[13u64..req.path.len()].clone()
+            let g = loom_cms.get_global(slug)?
+            "{\"global\":${std.json.encode(g)}}"
+        } else {
+            let rest = req.path[13u64..req.path.len()].clone()
+            let parts = rest.split("/")
+            let col = if parts.len() > 0u64 { parts[0].clone() } else { "" }
+            let preview = authorize_preview(req, q)?
+            if parts.len() >= 2u64 && !parts[1].is_empty() {
+                let entry = loom_cms.get_entry_by_slug(col, parts[1], preview)?
+                "{\"entry\":${std.json.encode(entry)}}"
+            } else {
+                let status: Option<str> = if preview {
+                    opt_if_nonempty(q.get("status") ?? "")
+                } else {
+                    .Some("published")
+                }
+                let search = opt_if_nonempty(q.get("search") ?? "")
+                let limit = std.num.parse_i64(q.get("limit") ?? "50") ?? 50i64
+                let offset = std.num.parse_i64(q.get("offset") ?? "0") ?? 0i64
+                let (entries, total) = loom_cms.list_entries(col, status, search, limit, offset)?
+                "{\"entries\":${std.json.encode(entries)},\"total\":$total}"
+            }
+        }
+    }
+
+    match out {
+        .Ok(body) => reply_json(200u16, body, true),
+        .Err(e) => reply_json(e.status_code(), "{\"error\":\"${e.message()}\"}", true),
+    }
+}
+
+// ── Edge Media Delivery (`/media/:id`) ──────────────────────────────────────
+
+priv fn handle_media_serve(req: HttpRequest) -> WorkerReply needs { sql.Db } {
+    if req.method == "OPTIONS" { return reply_json(204u16, "", true) }
+    let id = req.path[7u64..req.path.len()].clone()
+    let m_res = try loom_cms.get_media(id)
+    let .Ok(m) = m_res else {
+        return reply_json(404u16, "{\"error\":\"Media asset not found.\"}", true)
+    }
+    let q = web.form_parse(req.query)
+    let w = parse_u32_param(q, "w")
+    let h = parse_u32_param(q, "h")
+    let qual = parse_u32_param(q, "q")
+    let fit = (q.get("fit") ?? "").trim()
+    let fmt = (q.get("f") ?? (q.get("format") ?? "")).trim()
+
+    WorkerReply.MediaStream {
+        r2_key: m.r2_key
+        mime_type: m.mime_type
+        width: w
+        height: h
+        fit
+        format: fmt
+        quality: qual
+    }
+}
+
+// ── Public Tier 0 Website SSR (`/`, `/journal`, `/journal/:slug`, `/:slug`) ─
+
+priv fn handle_public_web(req: HttpRequest) -> WorkerReply needs { sql.Db, loom_auth.WallClock } {
+    let rendered: Result<(u16, str), loom_cms.CmsError> = try {
+        let _ = loom_cms.seed_if_empty()?
+        let now = loom_auth.WallClock.now_iso()
+        let settings = try { loom_schema.SiteSettings.load_or_default(now.clone())? } catch { e => fail loom_cms.from_orm(e) }
+        let nav = try { loom_schema.Navigation.load_or_default(now)? } catch { e => fail loom_cms.from_orm(e) }
+        let all_pages = try { loom_schema.Page.list_filtered(.Some("published"), .None, 50i64, 0i64)? } catch { e => fail loom_cms.from_orm(e) }
+        let nav_pages: Vec<loom_schema.Page> = []
+        for i in 0u64..all_pages.len() {
+            if all_pages[i].show_in_nav { nav_pages.push(all_pages[i].clone()) }
+        }
+        let ctx = loom_web.WebContext { settings, nav, nav_pages: move nav_pages, css_href: "/assets/web.css" }
+        let authors = try { loom_schema.Author.list_filtered(.Some("published"), .None, 50i64, 0i64)? } catch { e => fail loom_cms.from_orm(e) }
+
+        if req.path == "/" {
+            let posts = try { loom_schema.Post.list_filtered(.Some("published"), .None, 50i64, 0i64)? } catch { e => fail loom_cms.from_orm(e) }
+            (200u16, loom_web.render_home(ctx, posts.view_of(), authors.view_of()))
+        } else if req.path == "/journal" || req.path == "/journal/" {
+            let q = web.form_parse(req.query)
+            let cat = (q.get("category") ?? "").trim()
+            let posts = try { loom_schema.Post.list_filtered(.Some("published"), .None, 100i64, 0i64)? } catch { e => fail loom_cms.from_orm(e) }
+            (200u16, loom_web.render_journal(ctx, posts.view_of(), authors.view_of(), cat))
+        } else if req.path.starts_with("/journal/") {
+            let slug = req.path[9u64..req.path.len()].clone()
+            let p_opt = try { loom_schema.Post.find_by_slug(slug, false)? } catch { e => fail loom_cms.from_orm(e) }
+            match p_opt {
+                .Some(p) => (200u16, loom_web.render_post(ctx, p, authors.view_of())),
+                .None => (404u16, loom_web.render_not_found(ctx)),
+            }
+        } else {
+            let slug = if req.path.starts_with("/") { req.path[1u64..req.path.len()].clone() } else { req.path.clone() }
+            let pg_opt = try { loom_schema.Page.find_by_slug(slug, false)? } catch { e => fail loom_cms.from_orm(e) }
+            match pg_opt {
+                .Some(pg) => (200u16, loom_web.render_page(ctx, pg)),
+                .None => (404u16, loom_web.render_not_found(ctx)),
+            }
+        }
+    }
+
+    match rendered {
+        .Ok((status, html)) => reply_html(status, html),
+        .Err(e) => reply_html(500u16, "<h1>Error</h1><p>${e.message()}</p>"),
+    }
+}
+
+// ── Top-Level Dispatch & WASM Exports ───────────────────────────────────────
+
+priv fn route_request(req: HttpRequest) -> WorkerReply needs { CfHost, sql.Db, loom_cms.MediaStore, loom_auth.Crypto, loom_auth.EmailSender, loom_auth.WallClock } {
+    if req.path == "/api/health" {
+        return reply_json(200u16, "{\"ok\":true,\"runtime\":\"blood-wasm32-jspi\",\"worker\":\"single\"}", true)
+    }
+    if req.path == "/api/rpc" {
+        return handle_rpc(req)
+    }
+    if req.path == "/api/admin/media" && req.method == "POST" {
+        return handle_media_upload(req)
+    }
+    if req.path.starts_with("/api/content/") || req.path.starts_with("/api/globals/") {
+        return handle_delivery(req)
+    }
+    if req.path.starts_with("/media/") {
+        return handle_media_serve(req)
+    }
+    if req.path == "/studio" || req.path.starts_with("/studio/") {
+        return reply_html(200u16, render_studio_shell(req.path))
+    }
+    handle_public_web(req)
+}
+
+@export("bw_handle_http")
+pub fn bw_handle_http(req_bytes: [u8]) -> i32 needs { CfHost } {
+    let reply = provide { D1Db, CfMediaStore, CfWebCrypto, CfEmailSender, CfClock } {
+        let dec = try decode_request(req_bytes)
+        match dec {
+            .Ok(req) => route_request(req),
+            .Err(_) => reply_json(400u16, "{\"error\":\"Invalid worker request envelope.\"}", false),
+        }
+    }
+    let framed = encode_reply(reply)
+    CfHost.resp_set(framed.view_of())
+}
+
+@export("bw_root")
+pub fn root(flag: u32) -> u32 needs { CfHost } {
+    if flag == 0x4257_4f50u32 {
+        let empty: [u8; 1] = [0u8]
+        let _ = bw_handle_http(empty)
+    }
+    0x4257_4f50u32
+}

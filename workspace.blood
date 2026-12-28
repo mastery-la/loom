@@ -10,6 +10,8 @@ Workspace {
         "pkg/loom_ui",
         "apps/web",
         "apps/studio",
+        "apps/worker",
+        "apps/cli",
     ]
     grants: [
         Grant { via: ["sql.sqlite", "bsqlite"], caps: [.Clock, .Fs, .Random, .Stdio, .Scheduler] }

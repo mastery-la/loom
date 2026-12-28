@@ -1,0 +1,245 @@
+/// Cloudflare Worker JSPI host imports (`extern service CfHost`) and idiomatic Blood
+/// capability layers (`D1Db`, `CfMediaStore`, `CfCrypto`, `CfEmailSender`, `CfClock`).
+namespace loom_worker
+
+extern service CfHost {
+    fn d1_call(req: [u8]) -> i32 = "cf_d1_call"
+    fn d1_take(mut out: [u8]) -> i32 = "cf_d1_take"
+    fn r2_put(key: [u8], ct: [u8], data: [u8]) -> i32 = "cf_r2_put"
+    fn r2_get(key: [u8]) -> i32 = "cf_r2_get"
+    fn r2_take(mut out: [u8]) -> i32 = "cf_r2_take"
+    fn r2_del(key: [u8]) -> i32 = "cf_r2_del"
+    fn email_otp(to: [u8], code: [u8], purpose: [u8]) -> i32 = "cf_email_otp"
+    fn crypto_random(mut out: [u8]) -> i32 = "cf_crypto_random"
+    fn crypto_sha256(data: [u8], mut out: [u8]) -> i32 = "cf_crypto_sha256"
+    fn crypto_hmac(key: [u8], data: [u8], mut out: [u8]) -> i32 = "cf_crypto_hmac"
+    fn now_ms() -> i64 = "cf_now_ms"
+    fn now_iso(mut out: [u8]) -> i32 = "cf_now_iso"
+    fn env_get(name: [u8], mut out: [u8]) -> i32 = "cf_env_get"
+    fn resp_set(data: [u8]) -> i32 = "cf_resp_set"
+}
+
+// ── Env Helper ──────────────────────────────────────────────────────────────
+
+pub fn env_str(name: str, fallback: str) -> str needs { CfHost } {
+    let buf: [u8; 2048] = [0u8; 2048]
+    let n = CfHost.env_get(name, mut buf)
+    if n <= 0i32 { return fallback.clone() }
+    let len = n.to_u64()
+    let cap = if len > 2048u64 { 2048u64 } else { len }
+    let s = std.text.from_utf8_lossy(buf[0u64..cap]).trim()
+    if s.is_empty() { fallback.clone() } else { s }
+}
+
+// ── Binary Framing Helpers ──────────────────────────────────────────────────
+
+pub fn push_str_lp(mut b: std.bytes.Bytes, s: str) {
+    b.push_u32_le(s.len().to_u32())
+    b.push_str(s)
+}
+
+pub fn read_u32_le(bs: [u8], mut pos: u64) -> u32 fails { sql.Error } {
+    if pos + 4u64 > bs.len() { fail sql.Error.Decode }
+    let v: u32 = bs[pos].to_u32()
+        | (bs[pos + 1u64].to_u32() << 8u32)
+        | (bs[pos + 2u64].to_u32() << 16u32)
+        | (bs[pos + 3u64].to_u32() << 24u32)
+    pos += 4u64
+    v
+}
+
+pub fn read_u64_le(bs: [u8], mut pos: u64) -> u64 fails { sql.Error } {
+    let lo = read_u32_le(bs, mut pos)?.to_u64()
+    let hi = read_u32_le(bs, mut pos)?.to_u64()
+    lo | (hi << 32u64)
+}
+
+pub fn read_str_lp(bs: [u8], mut pos: u64) -> str fails { sql.Error } {
+    let n = read_u32_le(bs, mut pos)?.to_u64()
+    if pos + n > bs.len() { fail sql.Error.Decode }
+    let s = std.text.from_utf8_lossy(bs[pos..(pos + n)])
+    pos += n
+    s
+}
+
+priv fn push_val(mut b: std.bytes.Bytes, v: sql.Val) fails { sql.Error } {
+    match v {
+        .Null => b.push_byte(0u8),
+        .Bool(x) => { b.push_byte(1u8); b.push_u64_le(if x { 1u64 } else { 0u64 }) }
+        .Int(n) => { b.push_byte(1u8); b.push_u64_le(n.to_u64()) }
+        .Real(f) => { b.push_byte(2u8); b.push_u64_le(std.f64.to_bits(f)) }
+        .Text(s) => { b.push_byte(3u8); push_str_lp(mut b, s) }
+        .Bytes(bs) => { b.push_byte(4u8); b.push_u32_le(bs.len().to_u32()); b.push_bytes(bs.view_of()) }
+        .Ext { .. } => fail sql.Error.Usage,
+    }
+}
+
+priv fn map_host_sql_err(code: i32) -> sql.Error {
+    if code == -2i32 { return sql.Error.UniqueViolation }
+    if code == -3i32 { return sql.Error.ForeignKeyViolation }
+    if code == -4i32 { return sql.Error.Constraint }
+    if code == -5i32 { return sql.Error.Syntax { at: 0u64 } }
+    if code == -6i32 { return sql.Error.Connection }
+    sql.Error.Internal
+}
+
+priv fn d1_roundtrip(req: [u8]) -> Vec<u8> needs { CfHost } fails { sql.Error } {
+    let n = CfHost.d1_call(req)
+    if n < 0i32 { fail map_host_sql_err(n) }
+    let len = n.to_u64()
+    let out: Vec<u8> = Vec.filled<u8>(len, 0u8)
+    if len > 0u64 {
+        let got = CfHost.d1_take(mut out.items.slice_mut(0u64, len))
+        if got < 0i32 { fail sql.Error.Internal }
+    }
+    move out
+}
+
+priv fn decode_rows(bs: [u8]) -> sql.Rows fails { sql.Error } {
+    let pos: u64 = 0u64
+    let col_count = read_u32_le(bs, mut pos)?.to_u64()
+    let columns: Vec<str> = Vec.with_capacity<str>(col_count)
+    for _i in 0u64..col_count { columns.push(read_str_lp(bs, mut pos)?) }
+    let row_count = read_u32_le(bs, mut pos)?.to_u64()
+    let items: Vec<sql.Record> = Vec.with_capacity<sql.Record>(row_count)
+    for _r in 0u64..row_count {
+        let vals: Vec<sql.Val> = Vec.with_capacity<sql.Val>(col_count)
+        for _c in 0u64..col_count {
+            if pos >= bs.len() { fail sql.Error.Decode }
+            let tag = bs[pos]
+            pos += 1u64
+            if tag == 0u8 { vals.push(sql.Val.Null) }
+            else if tag == 1u8 { vals.push(sql.Val.Int(read_u64_le(bs, mut pos)?.to_i64())) }
+            else if tag == 2u8 { vals.push(sql.Val.Real(std.f64.from_bits(read_u64_le(bs, mut pos)?))) }
+            else if tag == 3u8 { vals.push(sql.Val.Text(read_str_lp(bs, mut pos)?)) }
+            else if tag == 4u8 {
+                let blen = read_u32_le(bs, mut pos)?.to_u64()
+                if pos + blen > bs.len() { fail sql.Error.Decode }
+                let bytes = bs[pos..(pos + blen)].to_vec()
+                pos += blen
+                vals.push(sql.Val.Bytes(move bytes))
+            } else { fail sql.Error.Decode }
+        }
+        items.push(sql.Record { vals: move vals })
+    }
+    sql.Rows { columns: move columns, items: move items }
+}
+
+// ── Capability Layers Backed by Cloudflare Workers Bindings ─────────────────
+
+pub layer D1Db: sql.Db needs { CfHost } {
+    fn dialect() -> sql.Dialect { sql.Dialect.Sqlite }
+
+    fn run(_tx: sql.TxScope, kind: sql.BatchKind, s: str, params: [sql.Val], _stmt_id: u64) -> sql.BatchOut fails { sql.Error } {
+        let b = std.bytes.Bytes.new()
+        let k: u8 = match kind {
+            .Exec => 0u8,
+            .Query => 1u8,
+            .Returning => 1u8,
+        }
+        b.push_byte(k)
+        push_str_lp(mut b, s)
+        b.push_u32_le(params.len().to_u32())
+        for i in 0u64..params.len() { push_val(mut b, params[i])? }
+        let resp = d1_roundtrip(b.view_of())?
+        match kind {
+            .Exec => {
+                let pos: u64 = 0u64
+                sql.BatchOut.Exec { changes: read_u64_le(resp.view_of(), mut pos)?.to_i64() }
+            }
+            .Query | .Returning => sql.BatchOut.Rows { rows: decode_rows(resp.view_of())? },
+        }
+    }
+
+    fn exec_script(s: str) fails { sql.Error } {
+        let b = std.bytes.Bytes.new()
+        b.push_byte(2u8)
+        push_str_lp(mut b, s)
+        let _ = d1_roundtrip(b.view_of())?
+    }
+
+    fn begin(_mode: sql.TxMode) -> u64 fails { sql.Error } { fail sql.Error.Usage }
+    fn commit(_tx_id: u64) fails { sql.Error } { fail sql.Error.Usage }
+    fn rollback(_tx_id: u64) fails { sql.Error } { fail sql.Error.Usage }
+}
+
+pub layer CfMediaStore: loom_cms.MediaStore needs { CfHost } {
+    fn put(key: str, data: [u8], content_type: str) fails { loom_cms.CmsError } {
+        let rc = CfHost.r2_put(key, content_type, data)
+        if rc < 0i32 { fail loom_cms.CmsError.Storage { message: "R2 put failed ($rc)." } }
+    }
+
+    fn get(key: str) -> Option<loom_cms.StoredObject> fails { loom_cms.CmsError } {
+        let n = CfHost.r2_get(key)
+        if n == 0i32 { return .None }
+        if n < 0i32 { fail loom_cms.CmsError.Storage { message: "R2 get failed ($n)." } }
+        let len = n.to_u64()
+        let raw: Vec<u8> = Vec.filled<u8>(len, 0u8)
+        let got = CfHost.r2_take(mut raw.items.slice_mut(0u64, len))
+        if got < 0i32 { fail loom_cms.CmsError.Storage { message: "R2 take failed." } }
+        let pos: u64 = 0u64
+        let ct = try { read_str_lp(raw.view_of(), mut pos)? } catch { _ => fail loom_cms.CmsError.Storage { message: "Bad R2 frame." } }
+        let etag = try { read_str_lp(raw.view_of(), mut pos)? } catch { _ => fail loom_cms.CmsError.Storage { message: "Bad R2 frame." } }
+        let body = if pos <= raw.len() { raw.view_of()[pos..raw.len()].to_vec() } else { [] }
+        .Some(loom_cms.StoredObject { bytes: move body, content_type: ct, etag })
+    }
+
+    fn delete(key: str) fails { loom_cms.CmsError } {
+        let rc = CfHost.r2_del(key)
+        if rc < 0i32 { fail loom_cms.CmsError.Storage { message: "R2 delete failed ($rc)." } }
+    }
+}
+
+pub layer CfWebCrypto: loom_auth.Crypto needs { CfHost } {
+    fn random_bytes(len: u64) -> Vec<u8> fails { loom_auth.AuthError } {
+        let out: Vec<u8> = Vec.filled<u8>(len, 0u8)
+        if len > 0u64 {
+            let rc = CfHost.crypto_random(mut out.items.slice_mut(0u64, len))
+            if rc < 0i32 { fail loom_auth.AuthError.CryptoFailed { message: "WebCrypto random failed." } }
+        }
+        move out
+    }
+
+    fn sha256_hex(data: [u8]) -> str {
+        let digest: [u8; 32] = [0u8; 32]
+        let _ = CfHost.crypto_sha256(data, mut digest)
+        loom_auth.bytes_to_hex(digest)
+    }
+
+    fn hmac_sha256_hex(key: [u8], data: [u8]) -> str {
+        let digest: [u8; 32] = [0u8; 32]
+        let _ = CfHost.crypto_hmac(key, data, mut digest)
+        loom_auth.bytes_to_hex(digest)
+    }
+
+    fn ct_eq(a: str, b: str) -> bool {
+        if a.len() != b.len() { return false }
+        let diff: u8 = 0u8
+        for i in 0u64..a.len() {
+            diff |= a.byte(i) ^ b.byte(i)
+        }
+        diff == 0u8
+    }
+}
+
+pub layer CfEmailSender: loom_auth.EmailSender needs { CfHost } {
+    fn send_otp(to: str, code: str, purpose: str) fails { loom_auth.AuthError } {
+        let rc = CfHost.email_otp(to, code, purpose)
+        if rc < 0i32 {
+            fail loom_auth.AuthError.EmailFailed { message: "Cloudflare Email Service failed to deliver OTP." }
+        }
+    }
+}
+
+pub layer CfClock: loom_auth.WallClock needs { CfHost } {
+    fn now_ms() -> i64 { CfHost.now_ms() }
+
+    fn now_iso() -> str {
+        let buf: [u8; 64] = [0u8; 64]
+        let n = CfHost.now_iso(mut buf)
+        if n <= 0i32 { return "2026-01-01T00:00:00Z" }
+        let len = n.to_u64()
+        let cap = if len > 64u64 { 64u64 } else { len }
+        std.text.from_utf8_lossy(buf[0u64..cap])
+    }
+}

@@ -1,0 +1,14 @@
+/// Native Blood CLI (`loom-cli`) owning D1 schema migration generation, WASM builds,
+/// asset staging, and pre-deploy verification.
+Package {
+    name: "loom_cli"
+    src: "."
+    entry: "loom_cli.main"
+    deps: [
+        Dep { name: "loom_orm", caps: [.Clock] }
+        Dep { name: "loom_schema", caps: [.Clock] }
+        Dep { name: "loom_auth", caps: [.Clock] }
+    ]
+    caps: [.Fs, .Process, .Env, .Stdio, .Clock]
+    test_caps: []
+}

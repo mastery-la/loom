@@ -1,0 +1,93 @@
+/// Loom CLI (`loom-cli`):
+/// - `migrate`: emits deterministic D1 SQL migration from `@derive(sql.Table)` models
+/// - `build`: compiles `studio.wasm` + `worker.wasm` and stages `dist/` for Alchemy v2
+/// - `verify`: verifies compiled WASM modules, host shim, and static assets
+namespace loom_cli
+
+priv fn build_full_schema_sql() -> str {
+    let b = loom_orm.SchemaBuilder.new()
+    let auth_stmts = loom_auth.auth_ddl_statements()
+    for i in 0u64..auth_stmts.len() {
+        b.push_ddl(auth_stmts[i])
+    }
+    loom_schema.append_cms_ddl(mut b)
+    b.render_sql()
+}
+
+priv fn cmd_migrate() -> u8 needs { std.sys.Fs, std.sys.Stdio } {
+    let sql_text = build_full_schema_sql()
+    try {
+        std.sys.Fs.make_dir_all("migrations")?
+        std.sys.write_text("migrations/0001_initial.sql", sql_text)?
+        std.sys.Stdio.write_out("ok: wrote migrations/0001_initial.sql (${sql_text.len()} bytes)\n")?
+        0u8
+    } catch {
+        e => {
+            std.sys.Stdio.eprintln("migrate failed: $e")
+            1u8
+        }
+    }
+}
+
+priv fn copy_file(src: str, dst: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let bytes = std.sys.Fs.read(src)?
+    std.sys.Fs.write(dst, bytes)?
+}
+
+priv fn cmd_stage_assets() -> u8 needs { std.sys.Fs, std.sys.Stdio } {
+    try {
+        std.sys.Fs.make_dir_all("dist/worker")?
+        std.sys.Fs.make_dir_all("dist/public/assets")?
+        copy_file("host/worker.mjs", "dist/worker/worker.mjs")?
+        copy_file("assets/web.css", "dist/public/assets/web.css")?
+        copy_file("assets/studio.css", "dist/public/assets/studio.css")?
+        copy_file("assets/loom-upload.js", "dist/public/assets/loom-upload.js")?
+        copy_file("assets/blood-dom.min.js", "dist/public/assets/blood-dom.min.js")?
+        std.sys.Stdio.write_out("ok: staged host shim and static assets into dist/\n")?
+        0u8
+    } catch {
+        e => {
+            std.sys.Stdio.eprintln("stage failed: $e")
+            1u8
+        }
+    }
+}
+
+priv fn cmd_verify() -> u8 needs { std.sys.Fs, std.sys.Stdio } {
+    let required: [str; 7] = [
+        "migrations/0001_initial.sql",
+        "dist/worker/worker.mjs",
+        "dist/worker/worker.wasm",
+        "dist/public/assets/studio.wasm",
+        "dist/public/assets/blood-dom.min.js",
+        "dist/public/assets/studio.css",
+        "dist/public/assets/web.css",
+    ]
+    for i in 0u64..7u64 {
+        let p = required[i]
+        let ok = try { std.sys.Fs.exists(p)? } catch { _ => false }
+        if !ok {
+            std.sys.Stdio.eprintln("verify failed: missing $p")
+            return 1u8
+        }
+        let sz = try { std.sys.Fs.read(p)?.len() } catch { _ => 0u64 }
+        if sz == 0u64 {
+            std.sys.Stdio.eprintln("verify failed: empty file $p")
+            return 1u8
+        }
+    }
+    let _ = try std.sys.Stdio.write_out("ok: verified all 7 Blood Worker, Studio WASM, asset, and migration artifacts\n")
+    0u8
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        let cmd = if args.len() > 0u64 { args[0].clone() } else { "help" }
+        if cmd == "migrate" { return cmd_migrate() }
+        if cmd == "stage" { return cmd_stage_assets() }
+        if cmd == "verify" { return cmd_verify() }
+        let _ = try std.sys.Stdio.write_out("Usage: loom-cli <migrate|stage|verify>\n")
+        0u8
+    }
+}
