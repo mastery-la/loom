@@ -27,9 +27,16 @@ export const Route = createFileRoute("/api-keys")({
   component: ApiKeysPage,
 });
 
+const keyDateFormatter = new Intl.DateTimeFormat(undefined, {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+});
+
 function ApiKeysPage() {
   const [keys, setKeys] = useState<Array<ApiKeySummary>>([]);
   const [loading, setLoading] = useState(true);
+  const [creating, setCreating] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const [name, setName] = useState("");
   const [allowDrafts, setAllowDrafts] = useState(true);
@@ -62,9 +69,10 @@ function ApiKeysPage() {
 
   const handleCreate = async (e: FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) {
+    if (!name.trim() || creating) {
       return;
     }
+    setCreating(true);
     try {
       const scopes = allowDrafts ? ["read:published", "read:drafts"] : ["read:published"];
       const res = await studioApi.createApiKey({ name: name.trim(), scopes });
@@ -76,6 +84,8 @@ function ApiKeysPage() {
       loomToast("Could not create API key", {
         description: error instanceof Error ? error.message : "Unexpected error",
       });
+    } finally {
+      setCreating(false);
     }
   };
 
@@ -94,7 +104,6 @@ function ApiKeysPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Content Delivery"
         title="API Keys"
         description="Published content is publicly readable. Create scoped Bearer keys for draft previews."
         actions={
@@ -106,7 +115,7 @@ function ApiKeysPage() {
             }}
           >
             <PlusIcon className="h-3.5 w-3.5" aria-hidden="true" />
-            New Key
+            New API Key
           </Button>
         }
       />
@@ -149,13 +158,13 @@ const { entries: posts } = await loom.collection("posts").list();`}
         </Card>
       ) : keys.length === 0 ? (
         <EmptyState
-          icon={<KeyRoundIcon className="h-5 w-5" />}
+          icon={<KeyRoundIcon className="h-5 w-5" aria-hidden="true" />}
           title="No API keys yet"
           description="Create a preview key to fetch unpublished drafts from your website app."
           action={
             <Button variant="solid" onClick={() => setCreateOpen(true)}>
               <PlusIcon className="h-3.5 w-3.5" aria-hidden="true" />
-              New Key
+              New API Key
             </Button>
           }
         />
@@ -166,9 +175,9 @@ const { entries: posts } = await loom.collection("posts").list();`}
               key={key.id}
               className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between"
             >
-              <div className="space-y-1">
+              <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <p className="text-label-primary text-[14px] font-medium">{key.name}</p>
+                  <p className="text-label-primary truncate text-[14px] font-medium">{key.name}</p>
                   <code className="bg-fill-subtle text-label-secondary rounded-md px-2 py-0.5 font-mono text-[11px]">
                     {key.keyPrefix}…
                   </code>
@@ -178,14 +187,14 @@ const { entries: posts } = await loom.collection("posts").list();`}
                     <Badge tone="green">Active</Badge>
                   )}
                 </div>
-                <div className="text-label-secondary flex flex-wrap items-center gap-2 text-xs">
+                <div className="text-label-secondary flex flex-wrap items-center gap-2 text-xs tabular-nums">
                   <span>Scopes: {key.scopes.join(", ")}</span>
-                  <span>·</span>
-                  <span>Created {new Date(key.createdAt).toLocaleDateString()}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>Created {keyDateFormatter.format(new Date(key.createdAt))}</span>
                   {key.lastUsedAt ? (
                     <>
-                      <span>·</span>
-                      <span>Last used {new Date(key.lastUsedAt).toLocaleDateString()}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>Last used {keyDateFormatter.format(new Date(key.lastUsedAt))}</span>
                     </>
                   ) : null}
                 </div>
@@ -247,9 +256,12 @@ const { entries: posts } = await loom.collection("posts").list();`}
           </div>
         ) : (
           <form onSubmit={handleCreate} className="space-y-4">
-            <Field>
+            <Field name="apiKeyName">
               <FieldLabel required>Name</FieldLabel>
               <Input
+                name="apiKeyName"
+                autoComplete="off"
+                spellCheck={false}
                 placeholder="Website Preview Environment"
                 value={name}
                 onValueChange={setName}
@@ -265,8 +277,8 @@ const { entries: posts } = await loom.collection("posts").list();`}
               <Button variant="secondary" onClick={() => setCreateOpen(false)}>
                 Cancel
               </Button>
-              <Button type="submit" variant="solid" disabled={!name.trim()}>
-                Create Key
+              <Button type="submit" variant="solid" disabled={creating || !name.trim()}>
+                {creating ? "Creating…" : "Create API Key"}
               </Button>
             </div>
           </form>

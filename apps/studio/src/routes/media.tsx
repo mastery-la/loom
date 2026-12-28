@@ -1,7 +1,6 @@
 import {
   Badge,
   Button,
-  Card,
   ConfirmDialog,
   EmptyState,
   Field,
@@ -21,25 +20,37 @@ import { resolveMediaUrl, studioApi } from "../lib/api.ts";
 
 import type { MediaAsset } from "@loom/schema";
 
+interface MediaSearchParams {
+  readonly q?: string;
+}
+
 export const Route = createFileRoute("/media")({
+  validateSearch: (search): MediaSearchParams => {
+    const q = typeof search["q"] === "string" && search["q"] !== "" ? search["q"] : undefined;
+    return q ? { q } : {};
+  },
   component: MediaLibraryPage,
 });
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) {
-    return `${bytes} B`;
+    return `${bytes}\u00A0B`;
   }
   if (bytes < 1024 * 1024) {
-    return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / 1024).toFixed(1)}\u00A0KB`;
   }
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)}\u00A0MB`;
 }
 
 function MediaLibraryPage() {
+  const searchParams = Route.useSearch();
+  const search = searchParams.q ?? "";
+  const navigate = Route.useNavigate();
+
   const [assets, setAssets] = useState<Array<MediaAsset>>([]);
-  const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
+  const [savingAlt, setSavingAlt] = useState(false);
   const [dragActive, setDragActive] = useState(false);
   const [selected, setSelected] = useState<MediaAsset | null>(null);
   const [altDraft, setAltDraft] = useState("");
@@ -71,7 +82,7 @@ function MediaLibraryPage() {
   }, [search, reloadTick]);
 
   const handleUploadFiles = async (files: FileList | null) => {
-    if (!files || files.length === 0) {
+    if (!files || files.length === 0 || uploading) {
       return;
     }
     setUploading(true);
@@ -91,9 +102,10 @@ function MediaLibraryPage() {
   };
 
   const handleSaveAlt = async () => {
-    if (!selected) {
+    if (!selected || savingAlt) {
       return;
     }
+    setSavingAlt(true);
     try {
       const res = await studioApi.updateMedia(selected.id, { alt: altDraft });
       setSelected(res.asset);
@@ -103,6 +115,8 @@ function MediaLibraryPage() {
       loomToast("Update failed", {
         description: error instanceof Error ? error.message : "Could not save alt text",
       });
+    } finally {
+      setSavingAlt(false);
     }
   };
 
@@ -122,9 +136,8 @@ function MediaLibraryPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Cloudflare R2 + Images"
         title="Media"
-        description="Originals live in R2 and resize on the fly through Cloudflare Images."
+        description="Originals live in Cloudflare R2 and resize on the fly through Cloudflare Images."
         actions={
           <>
             <input
@@ -153,15 +166,28 @@ function MediaLibraryPage() {
       {/* Search + Count */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="relative w-full sm:w-72">
-          <SearchIcon className="text-label-tertiary pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2" />
+          <SearchIcon
+            aria-hidden="true"
+            className="text-label-tertiary pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2"
+          />
           <Input
+            name="mediaSearch"
+            aria-label="Search media assets"
+            autoComplete="off"
             placeholder="Search by filename or alt text…"
             className="pl-9"
             value={search}
-            onValueChange={setSearch}
+            onValueChange={(next) => {
+              void navigate({
+                search: next ? { q: next } : {},
+                replace: true,
+              });
+            }}
           />
         </div>
-        <Badge tone="neutral">{assets.length} files</Badge>
+        <Badge tone="neutral" className="tabular-nums">
+          {assets.length} {assets.length === 1 ? "file" : "files"}
+        </Badge>
       </div>
 
       {/* Drop Zone */}
@@ -177,7 +203,7 @@ function MediaLibraryPage() {
           void handleUploadFiles(e.dataTransfer.files);
         }}
         className={cn(
-          "flex flex-col items-center justify-center rounded-2xl border border-dashed px-6 py-8 text-center transition-all",
+          "flex flex-col items-center justify-center rounded-2xl border border-dashed px-6 py-8 text-center transition-[border-color,background-color,box-shadow] duration-150",
           dragActive
             ? "border-accent bg-accent-soft/60 ring-accent/10 ring-4"
             : "hover:border-accent border-black/[0.14] bg-white",
@@ -191,13 +217,13 @@ function MediaLibraryPage() {
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="text-accent cursor-pointer font-medium hover:underline"
+            className="text-accent focus-visible:outline-accent cursor-pointer rounded-sm font-medium hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
           >
             choose files
           </button>
         </p>
         <p className="text-label-secondary mt-1 text-xs">
-          Up to 25 MB per file · Automatic dimensions & AVIF/WebP delivery
+          Up to 25&nbsp;MB per file · Automatic dimensions &amp; AVIF/WebP delivery
         </p>
       </div>
 
@@ -205,27 +231,31 @@ function MediaLibraryPage() {
         <MediaGridSkeleton count={8} />
       ) : assets.length === 0 ? (
         <EmptyState
-          icon={<ImageIcon className="h-5 w-5" />}
+          icon={<ImageIcon className="h-5 w-5" aria-hidden="true" />}
           title="No media yet"
           description="Upload images or documents to store them in R2 and attach them to entries."
         />
       ) : (
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
           {assets.map((asset) => (
-            <Card
+            <button
               key={asset.id}
+              type="button"
               onClick={() => {
                 setSelected(asset);
                 setAltDraft(asset.alt);
               }}
-              className="group cursor-pointer overflow-hidden transition-all hover:border-black/[0.14] hover:shadow-xs"
+              className="group focus-visible:outline-accent cursor-pointer overflow-hidden rounded-2xl border border-black/[0.06] bg-white text-left shadow-[0_1px_2px_rgba(0,0,0,0.03)] transition-[border-color,box-shadow,transform] duration-150 ease-[var(--ease-out)] hover:border-black/[0.14] hover:shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 active:scale-[0.985] motion-reduce:active:scale-100"
             >
               <div className="bg-fill-subtle aspect-4/3 overflow-hidden">
                 {asset.mimeType.startsWith("image/") ? (
                   <img
                     src={resolveMediaUrl(asset.url, { width: 480, fit: "cover", format: "auto" })}
+                    width={asset.width ?? 480}
+                    height={asset.height ?? 360}
+                    loading="lazy"
                     alt={asset.alt || asset.filename}
-                    className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                    className="loom-media-thumb h-full w-full object-cover"
                   />
                 ) : (
                   <div className="text-label-secondary flex h-full items-center justify-center font-mono text-xs">
@@ -240,7 +270,7 @@ function MediaLibraryPage() {
                   {asset.width && asset.height ? ` · ${asset.width}×${asset.height}` : ""}
                 </p>
               </div>
-            </Card>
+            </button>
           ))}
         </div>
       )}
@@ -262,6 +292,8 @@ function MediaLibraryPage() {
               <div className="bg-fill-subtle overflow-hidden rounded-xl border border-black/[0.06]">
                 <img
                   src={resolveMediaUrl(selected.url, { width: 960, format: "auto" })}
+                  width={selected.width ?? 960}
+                  height={selected.height ?? 640}
                   alt={selected.alt || selected.filename}
                   className="max-h-64 w-full object-contain"
                 />
@@ -272,16 +304,18 @@ function MediaLibraryPage() {
               <Badge tone="neutral">{selected.mimeType}</Badge>
               <Badge tone="neutral">{formatBytes(selected.size)}</Badge>
               {selected.width && selected.height ? (
-                <Badge tone="blue">
-                  {selected.width} × {selected.height}px
+                <Badge tone="blue" className="tabular-nums">
+                  {selected.width} × {selected.height}&nbsp;px
                 </Badge>
               ) : null}
             </div>
 
-            <Field>
+            <Field name="assetAltText">
               <FieldLabel>Alt Text</FieldLabel>
               <Input
-                placeholder="Describe this image for screen readers and SEO"
+                name="assetAltText"
+                autoComplete="off"
+                placeholder="Describe this image for screen readers and SEO…"
                 value={altDraft}
                 onValueChange={setAltDraft}
               />
@@ -318,8 +352,8 @@ function MediaLibraryPage() {
                   }
                 />
               </div>
-              <Button variant="solid" size="sm" onClick={handleSaveAlt}>
-                Save
+              <Button variant="solid" size="sm" disabled={savingAlt} onClick={handleSaveAlt}>
+                {savingAlt ? "Saving…" : "Save Alt Text"}
               </Button>
             </div>
           </div>

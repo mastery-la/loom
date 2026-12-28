@@ -82,8 +82,14 @@ export function MediaPickerModal({
     >
       <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
         <div className="relative flex-1">
-          <SearchIcon className="text-label-tertiary pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2" />
+          <SearchIcon
+            aria-hidden="true"
+            className="text-label-tertiary pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2"
+          />
           <Input
+            name="mediaPickerSearch"
+            aria-label="Search media assets"
+            autoComplete="off"
             placeholder="Search by filename or alt text…"
             className="pl-9"
             value={search}
@@ -113,14 +119,14 @@ export function MediaPickerModal({
         <MediaGridSkeleton count={6} />
       ) : assets.length === 0 ? (
         <div className="bg-surface-subtle flex flex-col items-center justify-center rounded-xl border border-dashed border-black/[0.12] py-12 text-center">
-          <ImageIcon className="text-label-tertiary mb-2 h-7 w-7" />
+          <ImageIcon aria-hidden="true" className="text-label-tertiary mb-2 h-7 w-7" />
           <p className="text-label-primary text-[13px] font-medium">No media assets yet</p>
           <p className="text-label-secondary mt-1 text-xs">
             Upload an image above to store it in R2.
           </p>
         </div>
       ) : (
-        <div className="grid max-h-96 grid-cols-2 gap-3 overflow-y-auto pr-1 sm:grid-cols-3">
+        <div className="grid max-h-96 grid-cols-2 gap-3 overflow-y-auto overscroll-contain pr-1 sm:grid-cols-3">
           {assets.map((asset) => (
             <button
               key={asset.id}
@@ -136,14 +142,17 @@ export function MediaPickerModal({
                 });
                 onOpenChange(false);
               }}
-              className="group hover:border-accent cursor-pointer overflow-hidden rounded-xl border border-black/[0.08] bg-white text-left transition-all hover:shadow-xs"
+              className="group hover:border-accent focus-visible:outline-accent cursor-pointer overflow-hidden rounded-xl border border-black/[0.08] bg-white text-left transition-[border-color,box-shadow,transform] duration-150 ease-[var(--ease-out)] hover:shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 active:scale-[0.98] motion-reduce:active:scale-100"
             >
               <div className="bg-fill-subtle aspect-4/3 overflow-hidden">
                 {asset.mimeType.startsWith("image/") ? (
                   <img
                     src={resolveMediaUrl(asset.url, { width: 400, fit: "cover", format: "auto" })}
+                    width={asset.width ?? 400}
+                    height={asset.height ?? 300}
+                    loading="lazy"
                     alt={asset.alt || asset.filename}
-                    className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
+                    className="loom-media-thumb h-full w-full object-cover"
                   />
                 ) : (
                   <div className="text-label-secondary flex h-full items-center justify-center font-mono text-xs">

@@ -2,7 +2,7 @@ import { getCollectionDefinition, slugify } from "@loom/schema";
 import { Button, Card, PageHeader, loomToast } from "@loom/ui";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { ArrowLeftIcon, CheckIcon, SaveIcon } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { FieldRenderer } from "../components/field-renderer.tsx";
 import { isStudioApiError, studioApi } from "../lib/api.ts";
@@ -27,9 +27,21 @@ function NewEntryPage() {
     }
     return initial;
   });
+  const [dirty, setDirty] = useState(false);
   const [slugTouched, setSlugTouched] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!dirty) {
+      return;
+    }
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [dirty]);
 
   if (!def) {
     return (
@@ -42,6 +54,7 @@ function NewEntryPage() {
   }
 
   const handleFieldChange = (name: string, next: FieldValue | undefined) => {
+    setDirty(true);
     setValues((prev) => {
       const updated: EntryData = { ...prev, [name]: next };
       if (name === def.titleField && def.slugField && !slugTouched && typeof next === "string") {
@@ -69,6 +82,7 @@ function NewEntryPage() {
         status,
         data: values,
       });
+      setDirty(false);
       loomToast(status === "published" ? `${def.singularLabel} published` : "Draft created", {
         description: res.entry.title,
       });
@@ -92,7 +106,7 @@ function NewEntryPage() {
       <Link
         to="/collections/$collection"
         params={{ collection: def.slug }}
-        className="text-accent inline-flex items-center gap-1 text-xs font-medium hover:underline"
+        className="text-accent focus-visible:outline-accent inline-flex items-center gap-1 rounded-md text-xs font-medium hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
       >
         <ArrowLeftIcon className="h-3.5 w-3.5" aria-hidden="true" />
         {def.label}

@@ -6,6 +6,7 @@ import {
   PageHeader,
   Skeleton,
   StatusBadge,
+  buttonVariants,
   loomToast,
 } from "@loom/ui";
 import { Link, createFileRoute } from "@tanstack/react-router";
@@ -28,14 +29,16 @@ export const Route = createFileRoute("/")({
   component: OverviewPage,
 });
 
+const relativeDateFormatter = new Intl.DateTimeFormat(undefined, {
+  month: "short",
+  day: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+});
+
 function formatRelativeDate(iso: string): string {
   const date = new Date(iso);
-  return date.toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
+  return Number.isNaN(date.getTime()) ? iso : relativeDateFormatter.format(date);
 }
 
 function getGreeting(): string {
@@ -92,6 +95,14 @@ function OverviewPage() {
     }
   };
 
+  const firstCollection = stats?.collections[0]?.slug ?? "posts";
+
+  const metricTileClass =
+    "block rounded-2xl border border-black/[0.06] bg-white p-4.5 shadow-[0_1px_2px_rgba(0,0,0,0.03)] " +
+    "transition-[border-color,box-shadow,transform] duration-150 ease-[var(--ease-out)] " +
+    "hover:border-black/[0.12] hover:shadow-[0_2px_8px_rgba(0,0,0,0.05)] active:scale-[0.985] motion-reduce:active:scale-100 " +
+    "focus-visible:outline-accent focus-visible:outline-2 focus-visible:outline-offset-2";
+
   return (
     <div className="space-y-8">
       <PageHeader
@@ -100,81 +111,118 @@ function OverviewPage() {
         description="Manage collections, site globals, media assets, and delivery API keys."
         actions={
           <>
-            <Link to="/media">
-              <Button variant="secondary">
-                <ImageIcon className="h-3.5 w-3.5" aria-hidden="true" />
-                Media
-              </Button>
+            <Link to="/media" className={buttonVariants({ variant: "secondary" })}>
+              <ImageIcon className="h-3.5 w-3.5" aria-hidden="true" />
+              Media
             </Link>
-            <Link to="/collections/$collection/new" params={{ collection: "posts" }}>
-              <Button variant="solid">
-                <PlusIcon className="h-3.5 w-3.5" aria-hidden="true" />
-                New Post
-              </Button>
+            <Link
+              to="/collections/$collection/new"
+              params={{ collection: "posts" }}
+              className={buttonVariants({ variant: "solid" })}
+            >
+              <PlusIcon className="h-3.5 w-3.5" aria-hidden="true" />
+              New Post
             </Link>
           </>
         }
       />
 
       {error ? (
-        <Card className="bg-system-red-soft text-system-red border-transparent p-4 text-[13px]">
+        <Card
+          role="alert"
+          className="bg-system-red-soft text-system-red border-transparent p-4 text-[13px]"
+        >
           {error}
         </Card>
       ) : null}
 
-      {/* Metric Cards */}
+      {/* Interactive Status & Library Shortcuts */}
       <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-4">
-        {[
-          {
-            label: "Published",
-            value: stats?.publishedEntries ?? 0,
-            hint: "Live on Delivery API",
-            icon: <FileTextIcon className="text-system-green h-4 w-4" aria-hidden="true" />,
-            iconBg: "bg-system-green-soft",
-          },
-          {
-            label: "Drafts",
-            value: stats?.draftEntries ?? 0,
-            hint: "In progress",
-            icon: <LayersIcon className="text-system-amber h-4 w-4" aria-hidden="true" />,
-            iconBg: "bg-system-amber-soft",
-          },
-          {
-            label: "Media",
-            value: stats?.mediaCount ?? 0,
-            hint: "R2 + Cloudflare Images",
-            icon: <ImageIcon className="text-accent h-4 w-4" aria-hidden="true" />,
-            iconBg: "bg-accent-soft",
-          },
-          {
-            label: "API Keys",
-            value: stats?.apiKeyCount ?? 0,
-            hint: "Preview & delivery",
-            icon: <KeyRoundIcon className="text-label-secondary h-4 w-4" aria-hidden="true" />,
-            iconBg: "bg-fill-subtle",
-          },
-        ].map((metric) => (
-          <Card key={metric.label} className="p-4.5">
-            <div className="flex items-center justify-between">
-              <span className="text-label-secondary text-xs font-medium">{metric.label}</span>
-              <span
-                className={`flex h-7.5 w-7.5 items-center justify-center rounded-lg ${metric.iconBg}`}
-              >
-                {metric.icon}
-              </span>
-            </div>
-            <div className="mt-3">
-              {loading ? (
-                <Skeleton className="h-8 w-12" />
-              ) : (
-                <p className="text-label-primary text-[28px] leading-none font-semibold tracking-[-0.03em] tabular-nums">
-                  {metric.value}
-                </p>
-              )}
-            </div>
-            <p className="text-label-tertiary mt-1.5 text-[11px]">{metric.hint}</p>
-          </Card>
-        ))}
+        <Link
+          to="/collections/$collection"
+          params={{ collection: firstCollection }}
+          search={{ status: "published" }}
+          className={metricTileClass}
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-label-secondary text-xs font-medium">Published</span>
+            <span className="bg-system-green-soft flex h-7.5 w-7.5 items-center justify-center rounded-lg">
+              <FileTextIcon className="text-system-green h-4 w-4" aria-hidden="true" />
+            </span>
+          </div>
+          <div className="mt-3">
+            {loading ? (
+              <Skeleton className="h-8 w-12" />
+            ) : (
+              <p className="text-label-primary text-[28px] leading-none font-semibold tracking-[-0.03em] tabular-nums">
+                {stats?.publishedEntries ?? 0}
+              </p>
+            )}
+          </div>
+          <p className="text-label-tertiary mt-1.5 text-[11px]">Live on Delivery API</p>
+        </Link>
+
+        <Link
+          to="/collections/$collection"
+          params={{ collection: firstCollection }}
+          search={{ status: "draft" }}
+          className={metricTileClass}
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-label-secondary text-xs font-medium">Drafts</span>
+            <span className="bg-system-amber-soft flex h-7.5 w-7.5 items-center justify-center rounded-lg">
+              <LayersIcon className="text-system-amber h-4 w-4" aria-hidden="true" />
+            </span>
+          </div>
+          <div className="mt-3">
+            {loading ? (
+              <Skeleton className="h-8 w-12" />
+            ) : (
+              <p className="text-label-primary text-[28px] leading-none font-semibold tracking-[-0.03em] tabular-nums">
+                {stats?.draftEntries ?? 0}
+              </p>
+            )}
+          </div>
+          <p className="text-label-tertiary mt-1.5 text-[11px]">In progress</p>
+        </Link>
+
+        <Link to="/media" className={metricTileClass}>
+          <div className="flex items-center justify-between">
+            <span className="text-label-secondary text-xs font-medium">Media</span>
+            <span className="bg-accent-soft flex h-7.5 w-7.5 items-center justify-center rounded-lg">
+              <ImageIcon className="text-accent h-4 w-4" aria-hidden="true" />
+            </span>
+          </div>
+          <div className="mt-3">
+            {loading ? (
+              <Skeleton className="h-8 w-12" />
+            ) : (
+              <p className="text-label-primary text-[28px] leading-none font-semibold tracking-[-0.03em] tabular-nums">
+                {stats?.mediaCount ?? 0}
+              </p>
+            )}
+          </div>
+          <p className="text-label-tertiary mt-1.5 text-[11px]">R2 &amp; Cloudflare Images</p>
+        </Link>
+
+        <Link to="/api-keys" className={metricTileClass}>
+          <div className="flex items-center justify-between">
+            <span className="text-label-secondary text-xs font-medium">API Keys</span>
+            <span className="bg-fill-subtle flex h-7.5 w-7.5 items-center justify-center rounded-lg">
+              <KeyRoundIcon className="text-label-secondary h-4 w-4" aria-hidden="true" />
+            </span>
+          </div>
+          <div className="mt-3">
+            {loading ? (
+              <Skeleton className="h-8 w-12" />
+            ) : (
+              <p className="text-label-primary text-[28px] leading-none font-semibold tracking-[-0.03em] tabular-nums">
+                {stats?.apiKeyCount ?? 0}
+              </p>
+            )}
+          </div>
+          <p className="text-label-tertiary mt-1.5 text-[11px]">Preview &amp; delivery</p>
+        </Link>
       </div>
 
       {/* Collections Grid */}
@@ -200,19 +248,18 @@ function OverviewPage() {
                 </Card>
               ))
             : (stats?.collections ?? []).map((col) => {
-                const publishedRatio =
-                  col.total > 0 ? Math.round((col.published / col.total) * 100) : 0;
+                const publishedScale = col.total > 0 ? col.published / col.total : 0;
                 return (
                   <Card
                     key={col.slug}
-                    className="flex flex-col justify-between p-5 transition-colors hover:border-black/[0.12]"
+                    className="flex flex-col justify-between p-5 transition-colors duration-150 hover:border-black/[0.12]"
                   >
                     <div className="space-y-3.5">
                       <div className="flex items-center justify-between">
                         <Link
                           to="/collections/$collection"
                           params={{ collection: col.slug }}
-                          className="text-label-primary hover:text-accent text-[15px] font-semibold tracking-[-0.015em] transition-colors"
+                          className="text-label-primary hover:text-accent focus-visible:outline-accent rounded-md text-[15px] font-semibold tracking-[-0.015em] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2"
                         >
                           {col.label}
                         </Link>
@@ -222,8 +269,8 @@ function OverviewPage() {
                       <div className="space-y-1.5">
                         <div className="bg-fill-muted h-1.5 w-full overflow-hidden rounded-full">
                           <div
-                            className="bg-system-green-dot h-full rounded-full transition-all duration-500"
-                            style={{ width: `${publishedRatio}%` }}
+                            className="bg-system-green-dot h-full w-full origin-left rounded-full transition-transform duration-300 ease-[var(--ease-out)] motion-reduce:transition-none"
+                            style={{ transform: `scaleX(${publishedScale})` }}
                           />
                         </div>
                         <div className="text-label-secondary flex items-center justify-between text-xs tabular-nums">
@@ -237,7 +284,7 @@ function OverviewPage() {
                       <Link
                         to="/collections/$collection"
                         params={{ collection: col.slug }}
-                        className="text-accent inline-flex items-center gap-0.5 text-xs font-medium hover:underline"
+                        className="text-accent focus-visible:outline-accent inline-flex items-center gap-0.5 rounded-md text-xs font-medium hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
                       >
                         Browse
                         <ChevronRightIcon className="h-3.5 w-3.5" aria-hidden="true" />
@@ -245,7 +292,7 @@ function OverviewPage() {
                       <Link
                         to="/collections/$collection/new"
                         params={{ collection: col.slug }}
-                        className="text-label-secondary hover:text-label-primary inline-flex items-center gap-1 text-xs font-medium"
+                        className="text-label-secondary hover:text-label-primary focus-visible:outline-accent inline-flex items-center gap-1 rounded-md text-xs font-medium focus-visible:outline-2 focus-visible:outline-offset-2"
                       >
                         <PlusIcon className="h-3.5 w-3.5" aria-hidden="true" />
                         New
@@ -276,7 +323,7 @@ function OverviewPage() {
                   key={entry.id}
                   to="/entries/$entryId"
                   params={{ entryId: entry.id }}
-                  className="group flex items-center justify-between gap-4 px-5 py-3.5 transition-colors hover:bg-black/[0.02]"
+                  className="group focus-visible:outline-accent flex items-center justify-between gap-4 px-5 py-3.5 transition-colors duration-150 hover:bg-black/[0.02] focus-visible:outline-2 focus-visible:-outline-offset-2"
                 >
                   <div className="min-w-0">
                     <p className="text-label-primary truncate text-[14px] font-medium tracking-[-0.01em]">
@@ -286,14 +333,16 @@ function OverviewPage() {
                       <span className="font-mono text-[11px]">
                         /{entry.collection}/{entry.slug}
                       </span>
-                      <span>·</span>
-                      <span>Updated {formatRelativeDate(entry.updatedAt)}</span>
+                      <span aria-hidden="true">·</span>
+                      <span className="tabular-nums">
+                        Updated {formatRelativeDate(entry.updatedAt)}
+                      </span>
                     </p>
                   </div>
                   <div className="flex shrink-0 items-center gap-2.5">
                     <StatusBadge status={entry.status} />
                     <ChevronRightIcon
-                      className="text-label-tertiary group-hover:text-label-primary h-4 w-4 transition-transform group-hover:translate-x-0.5"
+                      className="text-label-tertiary group-hover:text-label-primary h-4 w-4 transition-transform duration-150 ease-[var(--ease-out)] group-hover:translate-x-0.5 motion-reduce:transform-none"
                       aria-hidden="true"
                     />
                   </div>

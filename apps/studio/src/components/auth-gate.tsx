@@ -120,10 +120,10 @@ export function AuthGate({
       <div className="w-full max-w-[23.5rem] space-y-6">
         <div className="flex flex-col items-center text-center">
           <LoomMark className="h-12 w-12 shadow-[0_6px_20px_-6px_rgba(0,0,0,0.28)]" />
-          <h1 className="text-label-primary mt-4 text-[22px] font-semibold tracking-[-0.025em]">
+          <h1 className="text-label-primary mt-4 text-[22px] font-semibold tracking-[-0.025em] text-balance">
             Sign in to Loom
           </h1>
-          <p className="text-label-secondary mt-1 text-[13px]">
+          <p className="text-label-secondary mt-1 text-[13px] text-pretty">
             {step === "email"
               ? "Enter your email to receive a one-time sign-in code."
               : `Enter the 6-digit code sent to ${email}.`}
@@ -133,12 +133,13 @@ export function AuthGate({
         <Card className="p-6 shadow-[0_12px_40px_-16px_rgba(0,0,0,0.12)]">
           {step === "email" ? (
             <form onSubmit={handleSendOtp} className="space-y-4">
-              <Field>
+              <Field name="email">
                 <FieldLabel>Email</FieldLabel>
                 <Input
+                  name="email"
                   type="email"
                   autoComplete="email"
-                  autoFocus
+                  spellCheck={false}
                   placeholder="name@example.com"
                   value={email}
                   onValueChange={(value) => {
@@ -153,6 +154,7 @@ export function AuthGate({
               {error ? (
                 <div
                   role="alert"
+                  aria-live="polite"
                   className="bg-system-red-soft text-system-red rounded-xl px-3 py-2 text-xs font-medium"
                 >
                   {error}
@@ -166,7 +168,7 @@ export function AuthGate({
                 className="w-full"
                 disabled={submitting}
               >
-                {submitting ? "Sending code…" : "Continue"}
+                {submitting ? "Sending Code…" : "Send Sign-In Code"}
               </Button>
             </form>
           ) : (
@@ -183,7 +185,7 @@ export function AuthGate({
                   setStep("email");
                   setError(null);
                 }}
-                className="text-accent inline-flex cursor-pointer items-center gap-1 text-xs font-medium hover:underline"
+                className="text-accent focus-visible:outline-accent inline-flex cursor-pointer items-center gap-1 rounded-md text-xs font-medium hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
               >
                 <ArrowLeftIcon className="h-3.5 w-3.5" aria-hidden="true" />
                 Change email
@@ -209,6 +211,7 @@ export function AuthGate({
               {error ? (
                 <div
                   role="alert"
+                  aria-live="polite"
                   className="bg-system-red-soft text-system-red rounded-xl px-3 py-2 text-xs font-medium"
                 >
                   {error}
@@ -222,7 +225,7 @@ export function AuthGate({
                 className="w-full"
                 disabled={submitting || otp.length < 6}
               >
-                {submitting ? "Verifying…" : "Verify & Continue"}
+                {submitting ? "Verifying…" : "Verify & Sign In"}
               </Button>
 
               <div className="text-label-secondary flex items-center justify-between text-xs">
@@ -231,9 +234,9 @@ export function AuthGate({
                   type="button"
                   disabled={submitting}
                   onClick={() => void handleSendOtp()}
-                  className="text-accent cursor-pointer font-medium hover:underline"
+                  className="text-accent focus-visible:outline-accent cursor-pointer rounded-md font-medium hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
                 >
-                  Resend
+                  Resend code
                 </button>
               </div>
             </form>

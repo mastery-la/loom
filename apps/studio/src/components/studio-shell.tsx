@@ -16,7 +16,7 @@ import {
   UsersIcon,
   XIcon,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { getWebUrl } from "../lib/env.ts";
 
@@ -43,7 +43,9 @@ function iconFor(name?: string) {
 
 function navLinkClass(active: boolean): string {
   return cn(
-    "flex items-center gap-2.5 rounded-[9px] px-2.5 py-1.5 text-[13.5px] font-medium tracking-[-0.01em] transition-colors",
+    "flex items-center gap-2.5 rounded-[9px] px-2.5 py-1.5 text-[13.5px] font-medium tracking-[-0.01em]",
+    "transition-[background-color,color,transform] duration-150 ease-[var(--ease-out)] active:scale-[0.985] motion-reduce:active:scale-100",
+    "focus-visible:outline-accent focus-visible:outline-2 focus-visible:outline-offset-2",
     active
       ? "bg-accent/[0.11] text-accent"
       : "text-label-primary/80 hover:text-label-primary hover:bg-black/[0.045]",
@@ -73,6 +75,19 @@ export function StudioShell({
 
   const collections = listCollectionDefinitions();
   const globals = listGlobalDefinitions();
+
+  useEffect(() => {
+    if (!mobileOpen) {
+      return;
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setMobileOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [mobileOpen]);
 
   const commandGroups = useMemo<Array<CommandPaletteGroup>>(
     () => [
@@ -153,18 +168,22 @@ export function StudioShell({
 
   const sidebarContent = (
     <div className="flex h-full flex-col justify-between gap-4">
-      <div className="space-y-4 overflow-y-auto pr-0.5">
+      <div className="space-y-4 overflow-y-auto overscroll-contain pr-0.5">
         <div className="flex items-center justify-between px-1 pt-0.5">
-          <Link to="/" onClick={() => setMobileOpen(false)}>
+          <Link
+            to="/"
+            onClick={() => setMobileOpen(false)}
+            className="focus-visible:outline-accent rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2"
+          >
             <LoomWordmark />
           </Link>
           <button
             type="button"
             aria-label="Close navigation"
             onClick={() => setMobileOpen(false)}
-            className="text-label-secondary cursor-pointer rounded-lg p-1.5 hover:bg-black/[0.05] lg:hidden"
+            className="text-label-secondary focus-visible:outline-accent cursor-pointer rounded-lg p-1.5 transition-colors hover:bg-black/[0.05] focus-visible:outline-2 focus-visible:outline-offset-2 lg:hidden"
           >
-            <XIcon className="h-4 w-4" />
+            <XIcon className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
 
@@ -248,7 +267,7 @@ export function StudioShell({
           href={getWebUrl()}
           target="_blank"
           rel="noreferrer"
-          className="text-label-secondary hover:text-label-primary flex items-center justify-between rounded-[9px] px-2.5 py-1.5 text-xs font-medium transition-colors hover:bg-black/[0.04]"
+          className="text-label-secondary hover:text-label-primary focus-visible:outline-accent flex items-center justify-between rounded-[9px] px-2.5 py-1.5 text-xs font-medium transition-[background-color,color] duration-150 hover:bg-black/[0.04] focus-visible:outline-2 focus-visible:outline-offset-2"
         >
           <span>Open Website</span>
           <ArrowUpRightIcon className="h-3.5 w-3.5 opacity-60" aria-hidden="true" />
@@ -280,19 +299,32 @@ export function StudioShell({
 
   return (
     <div className="bg-canvas flex min-h-screen">
-      {/* Desktop Sidebar */}
-      <aside className="bg-surface-subtle/85 sticky top-0 hidden h-screen w-60 shrink-0 border-r border-black/[0.07] p-3.5 backdrop-blur-2xl lg:block">
+      <a
+        href="#main-content"
+        className="bg-accent sr-only fixed top-3 left-3 z-90 rounded-lg px-3 py-1.5 text-xs font-medium text-white shadow-md focus:not-sr-only focus:outline-2 focus:outline-offset-2 focus:outline-white"
+      >
+        Skip to content
+      </a>
+
+      {/* Desktop Frosted Sidebar */}
+      <aside className="loom-glass-sidebar sticky top-0 hidden h-screen w-60 shrink-0 p-3.5 lg:block">
         {sidebarContent}
       </aside>
 
       {/* Mobile Drawer */}
       {mobileOpen ? (
-        <div className="fixed inset-0 z-50 flex lg:hidden">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Studio navigation"
+          className="fixed inset-0 z-50 flex lg:hidden"
+        >
           <div
+            aria-hidden="true"
             className="fixed inset-0 bg-black/25 backdrop-blur-xs"
             onClick={() => setMobileOpen(false)}
           />
-          <aside className="bg-surface-subtle relative z-10 h-full w-68 border-r border-black/[0.08] p-4 shadow-2xl">
+          <aside className="loom-glass-sidebar relative z-10 h-full w-68 overscroll-contain p-4 shadow-2xl">
             {sidebarContent}
           </aside>
         </div>
@@ -300,20 +332,26 @@ export function StudioShell({
 
       {/* Main Content */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="bg-canvas/85 sticky top-0 z-20 flex h-13 items-center justify-between border-b border-black/[0.07] px-4 backdrop-blur-xl lg:hidden">
+        <header className="loom-glass-bar sticky top-0 z-20 flex h-13 items-center justify-between px-4 lg:hidden">
           <button
             type="button"
             aria-label="Open navigation"
             onClick={() => setMobileOpen(true)}
-            className="text-label-primary cursor-pointer rounded-lg p-2 hover:bg-black/[0.05]"
+            className="text-label-primary focus-visible:outline-accent cursor-pointer rounded-lg p-2 transition-colors hover:bg-black/[0.05] focus-visible:outline-2 focus-visible:outline-offset-2 active:scale-[0.96] motion-reduce:active:scale-100"
           >
-            <MenuIcon className="h-5 w-5" />
+            <MenuIcon className="h-5 w-5" aria-hidden="true" />
           </button>
           <LoomWordmark />
           <div className="w-9" />
         </header>
 
-        <main className="mx-auto w-full max-w-5xl flex-1 px-5 py-8 sm:px-9">{children}</main>
+        <main
+          id="main-content"
+          tabIndex={-1}
+          className="mx-auto w-full max-w-5xl flex-1 px-5 py-8 outline-none sm:px-9"
+        >
+          {children}
+        </main>
       </div>
     </div>
   );

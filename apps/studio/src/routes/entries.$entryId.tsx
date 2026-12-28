@@ -36,6 +36,20 @@ export const Route = createFileRoute("/entries/$entryId")({
   component: EntryEditorPage,
 });
 
+const dateTimeFormatter = new Intl.DateTimeFormat(undefined, {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+  hour: "numeric",
+  minute: "2-digit",
+});
+
+const dateFormatter = new Intl.DateTimeFormat(undefined, {
+  month: "short",
+  day: "numeric",
+  year: "numeric",
+});
+
 function EntryEditorPage() {
   const { entryId } = Route.useParams();
   const navigate = useNavigate();
@@ -76,6 +90,17 @@ function EntryEditorPage() {
       cancelled = true;
     };
   }, [entryId]);
+
+  useEffect(() => {
+    if (!dirty) {
+      return;
+    }
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [dirty]);
 
   const handleSave = useCallback(
     async (nextStatus?: EntryStatus) => {
@@ -160,7 +185,10 @@ function EntryEditorPage() {
     return (
       <Card className="p-10 text-center">
         <p className="text-label-primary text-lg font-semibold">Entry not found</p>
-        <Link to="/" className="text-accent mt-3 inline-block text-sm font-medium hover:underline">
+        <Link
+          to="/"
+          className="text-accent focus-visible:outline-accent mt-3 inline-block rounded-md text-sm font-medium hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
+        >
           Return to Overview
         </Link>
       </Card>
@@ -179,6 +207,7 @@ function EntryEditorPage() {
   const handleDelete = async () => {
     try {
       await studioApi.deleteEntry(entry.id);
+      setDirty(false);
       loomToast("Entry deleted", { description: entry.title });
       await navigate({
         to: "/collections/$collection",
@@ -231,18 +260,18 @@ function EntryEditorPage() {
   return (
     <div className="space-y-6">
       {/* Frosted Sticky Toolbar */}
-      <div className="bg-canvas/85 sticky top-13 z-10 -mx-2 flex flex-col gap-3 border-b border-black/[0.06] px-2 pt-1 pb-4 backdrop-blur-xl sm:flex-row sm:items-center sm:justify-between lg:top-0 lg:pt-2">
-        <div className="space-y-1">
+      <div className="loom-glass-bar sticky top-13 z-10 -mx-5 flex flex-col gap-3 px-5 pt-2 pb-4 sm:-mx-9 sm:flex-row sm:items-center sm:justify-between sm:px-9 lg:top-0 lg:pt-3">
+        <div className="min-w-0 space-y-1">
           <Link
             to="/collections/$collection"
             params={{ collection: def.slug }}
-            className="text-accent inline-flex items-center gap-1 text-xs font-medium hover:underline"
+            className="text-accent focus-visible:outline-accent inline-flex items-center gap-1 rounded-md text-xs font-medium hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
           >
             <ArrowLeftIcon className="h-3.5 w-3.5" aria-hidden="true" />
             {def.label}
           </Link>
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-label-primary text-[22px] leading-tight font-semibold tracking-[-0.025em] sm:text-2xl">
+            <h1 className="text-label-primary truncate text-[22px] leading-tight font-semibold tracking-[-0.025em] sm:text-2xl">
               {entry.title}
             </h1>
             <StatusBadge status={entry.status} />
@@ -250,7 +279,7 @@ function EntryEditorPage() {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
           <Button
             variant="ghost"
             size="sm"
@@ -266,7 +295,7 @@ function EntryEditorPage() {
           <Button variant="secondary" disabled={saving} onClick={() => handleSave()}>
             <SaveIcon className="h-3.5 w-3.5" aria-hidden="true" />
             <span>{saving ? "Saving…" : "Save"}</span>
-            <Kbd className="hidden sm:inline-flex">⌘S</Kbd>
+            <Kbd className="hidden sm:inline-flex">⌘&nbsp;S</Kbd>
           </Button>
 
           {entry.status === "published" ? (
@@ -326,13 +355,15 @@ function EntryEditorPage() {
             </div>
             <div className="flex items-center justify-between">
               <span>Updated</span>
-              <span className="tabular-nums">{new Date(entry.updatedAt).toLocaleString()}</span>
+              <span className="tabular-nums">
+                {dateTimeFormatter.format(new Date(entry.updatedAt))}
+              </span>
             </div>
             {entry.publishedAt ? (
               <div className="flex items-center justify-between">
                 <span>Published</span>
                 <span className="tabular-nums">
-                  {new Date(entry.publishedAt).toLocaleDateString()}
+                  {dateFormatter.format(new Date(entry.publishedAt))}
                 </span>
               </div>
             ) : null}
@@ -366,7 +397,7 @@ function EntryEditorPage() {
         title="Revision History"
         description="Every save records an immutable snapshot in D1."
       >
-        <div className="max-h-96 space-y-2 overflow-y-auto pr-1">
+        <div className="max-h-96 space-y-2 overflow-y-auto overscroll-contain pr-1">
           {revisions.length === 0 ? (
             <p className="text-label-secondary py-6 text-center text-sm">
               No revisions recorded yet.
@@ -386,7 +417,7 @@ function EntryEditorPage() {
                     {rev.title}
                   </p>
                   <p className="text-label-secondary text-[11px] tabular-nums">
-                    {new Date(rev.createdAt).toLocaleString()}
+                    {dateTimeFormatter.format(new Date(rev.createdAt))}
                   </p>
                 </div>
                 <Button size="sm" variant="secondary" onClick={() => handleRestore(rev.id)}>

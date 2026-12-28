@@ -170,6 +170,8 @@ export function FieldRenderer({
 
       {field.kind === "text" ? (
         <Input
+          name={name}
+          autoComplete="off"
           placeholder={field.placeholder}
           value={stringValue}
           onValueChange={(next) => onChange(next)}
@@ -179,10 +181,16 @@ export function FieldRenderer({
       {field.kind === "slug" ? (
         <div className="flex items-center gap-2">
           <div className="relative flex-1">
-            <span className="text-label-tertiary pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 font-mono text-xs">
+            <span
+              aria-hidden="true"
+              className="text-label-tertiary pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 font-mono text-xs"
+            >
               /
             </span>
             <Input
+              name={name}
+              autoComplete="off"
+              spellCheck={false}
               className="pl-6.5 font-mono text-xs"
               placeholder={field.placeholder}
               value={stringValue}
@@ -209,6 +217,7 @@ export function FieldRenderer({
 
       {field.kind === "textarea" ? (
         <Textarea
+          name={name}
           rows={field.meta?.rows ?? 3}
           placeholder={field.placeholder}
           value={stringValue}
@@ -225,7 +234,7 @@ export function FieldRenderer({
               value: "write",
               label: "Write",
               content: (
-                <div className="focus-within:border-accent focus-within:ring-accent/18 overflow-hidden rounded-[10px] border border-black/[0.12] bg-white transition-all focus-within:ring-[3.5px]">
+                <div className="focus-within:border-accent focus-within:ring-accent/18 overflow-hidden rounded-[10px] border border-black/[0.12] bg-white transition-[border-color,box-shadow] duration-150 focus-within:ring-[3.5px]">
                   <div
                     role="toolbar"
                     aria-label="Markdown formatting"
@@ -234,42 +243,42 @@ export function FieldRenderer({
                     {[
                       {
                         label: "Heading 2",
-                        icon: <Heading2Icon className="h-3.5 w-3.5" />,
+                        icon: <Heading2Icon className="h-3.5 w-3.5" aria-hidden="true" />,
                         snippet: "## Section heading\n",
                       },
                       {
                         label: "Heading 3",
-                        icon: <Heading3Icon className="h-3.5 w-3.5" />,
+                        icon: <Heading3Icon className="h-3.5 w-3.5" aria-hidden="true" />,
                         snippet: "### Subheading\n",
                       },
                       {
                         label: "Bold",
-                        icon: <BoldIcon className="h-3.5 w-3.5" />,
+                        icon: <BoldIcon className="h-3.5 w-3.5" aria-hidden="true" />,
                         snippet: "**bold text**",
                       },
                       {
                         label: "Italic",
-                        icon: <ItalicIcon className="h-3.5 w-3.5" />,
+                        icon: <ItalicIcon className="h-3.5 w-3.5" aria-hidden="true" />,
                         snippet: "*emphasized text*",
                       },
                       {
                         label: "Inline code",
-                        icon: <CodeIcon className="h-3.5 w-3.5" />,
+                        icon: <CodeIcon className="h-3.5 w-3.5" aria-hidden="true" />,
                         snippet: "`code`",
                       },
                       {
                         label: "Bullet list",
-                        icon: <ListIcon className="h-3.5 w-3.5" />,
+                        icon: <ListIcon className="h-3.5 w-3.5" aria-hidden="true" />,
                         snippet: "- List item\n",
                       },
                       {
                         label: "Pull quote",
-                        icon: <QuoteIcon className="h-3.5 w-3.5" />,
+                        icon: <QuoteIcon className="h-3.5 w-3.5" aria-hidden="true" />,
                         snippet: "> Pull quote\n",
                       },
                       {
                         label: "Link",
-                        icon: <Link2Icon className="h-3.5 w-3.5" />,
+                        icon: <Link2Icon className="h-3.5 w-3.5" aria-hidden="true" />,
                         snippet: "[link label](https://example.com)",
                       },
                     ].map((tool) => (
@@ -279,13 +288,14 @@ export function FieldRenderer({
                         title={tool.label}
                         aria-label={tool.label}
                         onClick={() => appendMarkdownSnippet(tool.snippet)}
-                        className="text-label-secondary hover:text-label-primary cursor-pointer rounded-md p-1.5 transition-colors hover:bg-black/[0.06]"
+                        className="text-label-secondary hover:text-label-primary focus-visible:outline-accent cursor-pointer rounded-md p-1.5 transition-[background-color,color,transform] duration-150 hover:bg-black/[0.06] focus-visible:outline-2 focus-visible:outline-offset-1 active:scale-[0.94] motion-reduce:active:scale-100"
                       >
                         {tool.icon}
                       </button>
                     ))}
                   </div>
                   <Textarea
+                    name={name}
                     rows={14}
                     className="rounded-none border-0 font-mono text-[13px] leading-6 shadow-none focus:ring-0"
                     placeholder={field.placeholder}
@@ -316,7 +326,10 @@ export function FieldRenderer({
 
       {field.kind === "number" ? (
         <Input
+          name={name}
           type="number"
+          inputMode="numeric"
+          autoComplete="off"
           placeholder={field.placeholder}
           value={typeof value === "number" ? String(value) : ""}
           onValueChange={(next) => onChange(next === "" ? null : Number(next))}
@@ -325,6 +338,7 @@ export function FieldRenderer({
 
       {field.kind === "date" ? (
         <Input
+          name={name}
           type="date"
           value={stringValue.slice(0, 10)}
           onValueChange={(next) => onChange(next)}
@@ -354,6 +368,8 @@ export function FieldRenderer({
       {field.kind === "tags" ? (
         <div className="space-y-2">
           <Input
+            name={name}
+            autoComplete="off"
             placeholder={field.placeholder ?? "Type a tag and press Enter…"}
             value={tagDraft}
             onValueChange={(next) => {
@@ -382,7 +398,7 @@ export function FieldRenderer({
                     type="button"
                     aria-label={`Remove tag ${tag}`}
                     onClick={() => onChange(tagList.filter((t) => t !== tag))}
-                    className="text-label-tertiary hover:text-label-primary cursor-pointer rounded-full p-0.5"
+                    className="text-label-tertiary hover:text-label-primary focus-visible:outline-accent cursor-pointer rounded-full p-0.5 focus-visible:outline-2"
                   >
                     <XIcon className="h-3 w-3" aria-hidden="true" />
                   </button>
@@ -395,7 +411,9 @@ export function FieldRenderer({
 
       {field.kind === "json" ? (
         <Textarea
+          name={name}
           rows={8}
+          spellCheck={false}
           className="font-mono text-xs leading-relaxed"
           value={jsonText}
           onValueChange={(next) => {
@@ -425,6 +443,9 @@ export function FieldRenderer({
                   fit: "cover",
                   format: "auto",
                 })}
+                width={96}
+                height={72}
+                loading="lazy"
                 alt={mediaValue.alt ?? ""}
                 className="h-18 w-24 rounded-lg object-cover ring-1 ring-black/[0.06]"
               />
@@ -450,7 +471,7 @@ export function FieldRenderer({
             <button
               type="button"
               onClick={() => setMediaPickerOpen(true)}
-              className="bg-surface-subtle text-label-secondary hover:border-accent hover:text-accent flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-black/[0.16] px-4 py-7 text-[13px] font-medium transition-colors"
+              className="bg-surface-subtle text-label-secondary hover:border-accent hover:text-accent focus-visible:outline-accent flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-black/[0.16] px-4 py-7 text-[13px] font-medium transition-[border-color,color,transform] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 active:scale-[0.99] motion-reduce:active:scale-100"
             >
               <ImageIcon className="h-4 w-4" aria-hidden="true" />
               <span>Choose or upload image</span>
