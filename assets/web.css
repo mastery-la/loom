@@ -1,0 +1,196 @@
+/* Loom Public Website — Ultra-minimal NYT x Tumblr Typographic Canvas (0 B JS) */
+:root {
+  --paper: #ffffff;
+  --ink: #111111;
+  --ink-muted: #595959;
+  --ink-faint: #8c8c8c;
+  --hairline: #e6e6e6;
+  --serif: "Newsreader", Georgia, "Times New Roman", serif;
+  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", system-ui, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { background: var(--paper); color: var(--ink); -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
+body { margin: 0; font-family: var(--serif); font-size: 19px; line-height: 1.65; background: var(--paper); color: var(--ink); }
+a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 3px; text-decoration-color: var(--hairline); transition: text-decoration-color 140ms ease-out; }
+a:hover { text-decoration-color: var(--ink); }
+img { max-width: 100%; height: auto; display: block; }
+
+.pub-announcement {
+  border-bottom: 1px solid var(--hairline);
+  padding: 8px 16px;
+  text-align: center;
+  font-family: var(--sans);
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+
+.pub-frame {
+  max-width: 740px;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+
+.pub-masthead {
+  padding: 36px 0 20px;
+  border-bottom: 1px solid var(--ink);
+}
+
+.pub-masthead-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+
+.pub-wordmark {
+  font-family: var(--serif);
+  font-size: 32px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  text-decoration: none;
+  line-height: 1.1;
+}
+
+.pub-nav {
+  display: flex;
+  align-items: baseline;
+  gap: 18px;
+  flex-wrap: wrap;
+  font-family: var(--sans);
+  font-size: 13px;
+}
+
+.pub-nav-link {
+  text-decoration: none;
+  color: var(--ink-muted);
+  transition: color 140ms ease-out;
+}
+.pub-nav-link:hover, .pub-nav-link--active { color: var(--ink); }
+.pub-nav-link--active { font-weight: 500; }
+.pub-nav-link--studio { color: var(--ink-faint); }
+
+.pub-tagline {
+  margin: 10px 0 0;
+  font-family: var(--sans);
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+
+.pub-main { padding: 48px 0 72px; min-height: 60vh; }
+
+.pub-kicker {
+  font-family: var(--sans);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+  margin-bottom: 10px;
+}
+
+.pub-lead { padding-bottom: 44px; border-bottom: 1px solid var(--hairline); }
+.pub-lead-title {
+  margin: 0 0 14px;
+  font-size: clamp(32px, 5vw, 44px);
+  font-weight: 500;
+  line-height: 1.12;
+  letter-spacing: -0.025em;
+}
+.pub-lead-title a { text-decoration: none; }
+.pub-lead-title a:hover { text-decoration: underline; text-decoration-thickness: 1px; }
+
+.pub-lead-excerpt {
+  margin: 0 0 16px;
+  font-size: 20px;
+  line-height: 1.5;
+  color: var(--ink-muted);
+}
+
+.pub-meta {
+  font-family: var(--sans);
+  font-size: 13px;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.pub-figure { margin: 28px 0 0; }
+.pub-figure img { width: 100%; border: 1px solid var(--hairline); }
+
+.pub-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 32px 0 12px;
+  border-bottom: 1px solid var(--hairline);
+}
+.pub-section-head h2 {
+  margin: 0;
+  font-family: var(--sans);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+.pub-section-head a { font-family: var(--sans); font-size: 13px; text-decoration: none; color: var(--ink-muted); }
+.pub-section-head a:hover { color: var(--ink); }
+
+.pub-row { padding: 28px 0; border-bottom: 1px solid var(--hairline); }
+.pub-row-meta {
+  font-family: var(--sans);
+  font-size: 12px;
+  color: var(--ink-faint);
+  font-variant-numeric: tabular-nums;
+  margin-bottom: 6px;
+}
+.pub-row-title {
+  margin: 0 0 8px;
+  font-size: 25px;
+  font-weight: 500;
+  line-height: 1.24;
+  letter-spacing: -0.015em;
+}
+.pub-row-title a { text-decoration: none; }
+.pub-row-title a:hover { text-decoration: underline; text-decoration-thickness: 1px; }
+.pub-row-excerpt { margin: 0 0 10px; font-size: 17px; color: var(--ink-muted); line-height: 1.55; }
+
+.pub-archive-head { padding-bottom: 24px; border-bottom: 1px solid var(--hairline); }
+.pub-page-title { margin: 0 0 16px; font-size: 36px; font-weight: 500; letter-spacing: -0.02em; }
+.pub-cats { display: flex; gap: 14px; flex-wrap: wrap; font-family: var(--sans); font-size: 13px; }
+.pub-cat { text-decoration: none; color: var(--ink-muted); padding-bottom: 2px; border-bottom: 1px solid transparent; }
+.pub-cat--active, .pub-cat:hover { color: var(--ink); border-bottom-color: var(--ink); }
+
+.pub-article-head { padding-bottom: 28px; border-bottom: 1px solid var(--hairline); margin-bottom: 32px; }
+.pub-article-title { margin: 0 0 14px; font-size: clamp(32px, 5vw, 44px); font-weight: 500; line-height: 1.12; letter-spacing: -0.025em; }
+
+.pub-prose { font-size: 19px; line-height: 1.72; max-width: 66ch; }
+.pub-prose h2 { font-size: 26px; font-weight: 500; margin: 40px 0 14px; letter-spacing: -0.015em; }
+.pub-prose h3 { font-size: 21px; font-weight: 500; margin: 32px 0 12px; }
+.pub-prose p { margin: 0 0 22px; }
+.pub-prose ul, .pub-prose ol { margin: 0 0 22px; padding-left: 24px; }
+.pub-prose li { margin-bottom: 8px; }
+.pub-prose blockquote { margin: 28px 0; padding-left: 20px; border-left: 2px solid var(--ink); font-style: italic; color: var(--ink-muted); }
+.pub-prose code { font-family: var(--mono); font-size: 0.84em; background: #f6f6f6; padding: 2px 5px; border-radius: 3px; }
+.pub-prose pre { overflow-x: auto; padding: 16px; border: 1px solid var(--hairline); background: #fafafa; font-size: 14px; line-height: 1.5; }
+.pub-prose pre code { background: none; padding: 0; }
+
+.pub-tags { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 36px; padding-top: 20px; border-top: 1px solid var(--hairline); font-family: var(--sans); font-size: 13px; color: var(--ink-muted); }
+.pub-back { margin-top: 36px; font-family: var(--sans); font-size: 14px; }
+
+.pub-empty { padding: 40px 0; }
+
+.pub-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 24px 0 48px;
+  border-top: 1px solid var(--hairline);
+  font-family: var(--sans);
+  font-size: 13px;
+  color: var(--ink-muted);
+}

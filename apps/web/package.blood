@@ -1,0 +1,21 @@
+/// Loom Starter Public Website — Ultra-minimal NYT x Tumblr typographic SSR.
+/// Pure `caps: []` Tier 0 HTML: emits 0 B JavaScript and 0 B WebAssembly to readers.
+Package {
+    name: "loom_web"
+    src: "."
+    deps: [
+        Dep {
+            name: "web"
+            source: .Git {
+                url: "https://github.com/anomalyco/blood-web.git"
+                rev: "0cad9e775519704e4b986a0b8c9a15ffa6078bd4"
+                path: "pkg/web"
+            }
+            caps: []
+        }
+        Dep { name: "md", source: .Blood, caps: [] }
+        Dep { name: "loom_schema", caps: [.Clock] }
+    ]
+    caps: [.Clock]
+    test_caps: []
+}

@@ -1,0 +1,39 @@
+namespace loom_web
+
+test "Public website renders Tier 0 HTML with zero script tags" {
+    let now = "2026-12-28T09:00:00Z"
+    let ctx = WebContext {
+        settings: loom_schema.default_site_settings(now.clone())
+        nav: loom_schema.default_navigation(now.clone())
+        nav_pages: []
+        css_href: "/assets/web.css"
+    }
+    let post = loom_schema.Post {
+        id: "p1"
+        slug: "hello-blood"
+        title: "Hello Blood"
+        status: "published"
+        excerpt: "Zero-JS edge publishing."
+        category: "engineering"
+        author_id: .None
+        cover_image_id: .None
+        published_date: .Some("2026-12-28")
+        reading_time: 3i64
+        featured: true
+        tags: "blood, cms"
+        body: "Hello **world**."
+        published_at: .Some(now.clone())
+        created_by: .None
+        updated_by: .None
+        created_at: now.clone()
+        updated_at: now
+    }
+    let html = render_home(ctx, [post.clone()], [])
+    assert !html.contains("<script")
+    assert html.contains("Hello Blood")
+    assert html.contains("/journal/hello-blood")
+
+    let art = render_post(ctx, post, [])
+    assert !art.contains("<script")
+    assert art.contains("<strong>world</strong>")
+}

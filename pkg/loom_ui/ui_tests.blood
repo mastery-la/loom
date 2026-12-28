@@ -1,0 +1,19 @@
+namespace loom_ui
+
+@derive(Copy, Eq, Show)
+priv enum TestMsg { Ping }
+
+test "loom_ui renders semantic button, ARIA switch, and modal markup" {
+    let v = web.View.new<TestMsg>()
+    button(mut v, "Publish", .Primary, .Md, false, .Ping)
+    switch_control(mut v, "feat", true, "Featured Post", .Ping)
+    modal(mut v, "Spotlight", "", true, .Ping) { m =>
+        m.p { m => m.text("Search commands") }
+    }
+    let html = web.View.render_html(v, .Static)
+    assert html.contains("type=\"button\"")
+    assert html.contains("role=\"switch\"")
+    assert html.contains("aria-checked=\"true\"")
+    assert html.contains("role=\"dialog\"")
+    assert html.contains("data-instant=\"\"")
+}

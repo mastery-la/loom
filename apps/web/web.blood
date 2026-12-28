@@ -1,0 +1,408 @@
+/// Ultra-minimal NYT x Tumblr typographic SSR views (`Tier 0`: 0 B JS, 0 B WASM).
+/// Pure white paper, crisp ink hairlines, Newsreader/Georgia serif prose, zero decorative chrome.
+namespace loom_web
+
+pub struct WebContext {
+    pub settings: loom_schema.SiteSettings
+    pub nav: loom_schema.Navigation
+    pub nav_pages: Vec<loom_schema.Page>
+    pub css_href: str
+}
+
+priv fn category_label(cat: str) -> str {
+    if cat == "craft" { return "Craft & Design" }
+    if cat == "engineering" { return "Engineering" }
+    if cat == "announcements" { return "Announcements" }
+    if cat == "notes" { return "Field Notes" }
+    cat.clone()
+}
+
+priv fn find_author_name(authors: [loom_schema.Author], id_opt: Option<str>) -> str {
+    let .Some(id) = id_opt else { return "" }
+    for i in 0u64..authors.len() {
+        if authors[i].id == id { return authors[i].name.clone() }
+    }
+    ""
+}
+
+priv fn find_author(authors: [loom_schema.Author], id_opt: Option<str>) -> Option<loom_schema.Author> {
+    let .Some(id) = id_opt else { return .None }
+    for i in 0u64..authors.len() {
+        if authors[i].id == id { return .Some(authors[i].clone()) }
+    }
+    .None
+}
+
+priv fn format_dateline(date_opt: Option<str>, fallback_iso: str) -> str {
+    let raw = match date_opt {
+        .Some(d) if !d.trim().is_empty() => d.trim(),
+        _ => fallback_iso.clone(),
+    }
+    if raw.len() >= 10u64 { raw[0u64..10u64].clone() } else { raw }
+}
+
+priv fn render_shell(
+    ctx: WebContext,
+    page_title: str,
+    description: str,
+    active_path: str,
+    main_body: (mut web.View<web.NoMsg>) -> (),
+) -> str {
+    let head = web.Head.new(page_title)
+    head.description = if description.is_empty() { ctx.settings.description.clone() } else { description.clone() }
+    head.stylesheet(ctx.css_href.clone())
+    head.links.push(web.LinkTag {
+        rel: "stylesheet"
+        href: "https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap"
+        type_attr: ""
+    })
+
+    let v = web.View.new<web.NoMsg>()
+    if !ctx.nav.announcement_text.trim().is_empty() {
+        v.div { v =>
+            v.class("pub-announcement")
+            v.text(ctx.nav.announcement_text)
+        }
+    }
+    v.div { v =>
+        v.class("pub-frame")
+        v.header { v =>
+            v.class("pub-masthead")
+            v.div { v =>
+                v.class("pub-masthead-top")
+                v.a("/") { v =>
+                    v.class("pub-wordmark")
+                    v.text(ctx.settings.site_name)
+                }
+                v.nav { v =>
+                    v.class("pub-nav")
+                    v.aria_label("Primary")
+                    v.a("/") { v =>
+                        v.class(if active_path == "/" { "pub-nav-link pub-nav-link--active" } else { "pub-nav-link" })
+                        v.text("Front Page")
+                    }
+                    v.a("/journal") { v =>
+                        v.class(if active_path.starts_with("/journal") { "pub-nav-link pub-nav-link--active" } else { "pub-nav-link" })
+                        v.text("Journal")
+                    }
+                    for i in 0u64..ctx.nav_pages.len() {
+                        let p = ctx.nav_pages[i]
+                        let href = "/${p.slug}"
+                        let is_act = active_path == href
+                        v.a(href) { v =>
+                            v.class(if is_act { "pub-nav-link pub-nav-link--active" } else { "pub-nav-link" })
+                            v.text(p.title)
+                        }
+                    }
+                    v.a("/studio") { v =>
+                        v.class("pub-nav-link pub-nav-link--studio")
+                        v.text("Studio")
+                    }
+                }
+            }
+            if !ctx.settings.tagline.trim().is_empty() {
+                v.p { v =>
+                    v.class("pub-tagline")
+                    v.text(ctx.settings.tagline)
+                }
+            }
+        }
+
+        v.main_el { v =>
+            v.class("pub-main")
+            main_body(mut v)
+        }
+
+        v.footer { v =>
+            v.class("pub-footer")
+            v.span { v => v.text(ctx.settings.footer_note) }
+            v.span { v =>
+                v.class("pub-footer-links")
+                if !ctx.settings.contact_email.trim().is_empty() {
+                    let mailto = "mailto:${ctx.settings.contact_email}"
+                    v.a(mailto) { v => v.text(ctx.settings.contact_email) }
+                    v.text(" · ")
+                }
+                v.a("/studio") { v => v.text("Open Studio") }
+            }
+        }
+    }
+
+    let doc = web.Document.from_view(move head, v)
+    doc.render()
+}
+
+pub fn render_home(
+    ctx: WebContext,
+    posts: [loom_schema.Post],
+    authors: [loom_schema.Author],
+) -> str {
+    let title = ctx.settings.site_name.clone()
+    render_shell(ctx, title, ctx.settings.description, "/") { v =>
+        if posts.len() == 0u64 {
+            v.section { v =>
+                v.class("pub-empty")
+                v.h1 { v => v.text("Nothing published yet.") }
+                v.p { v =>
+                    v.text("Sign in to ")
+                    v.a("/studio") { v => v.text("Loom Studio") }
+                    v.text(" to publish your first story.")
+                }
+            }
+            return
+        }
+
+        let lead = posts[0]
+        let lead_author = find_author_name(authors, lead.author_id)
+        let lead_date = format_dateline(lead.published_date, lead.created_at)
+        let lead_href = "/journal/${lead.slug}"
+
+        v.article { v =>
+            v.class("pub-lead")
+            v.div { v =>
+                v.class("pub-kicker")
+                v.text(category_label(lead.category))
+            }
+            v.h1 { v =>
+                v.class("pub-lead-title")
+                v.a(lead_href) { v => v.text(lead.title) }
+            }
+            v.p { v =>
+                v.class("pub-lead-excerpt")
+                v.text(lead.excerpt)
+            }
+            v.div { v =>
+                v.class("pub-meta")
+                if !lead_author.is_empty() {
+                    v.span { v => v.text("By $lead_author") }
+                    v.span { v => v.text(" · ") }
+                }
+                v.time_el { v => v.text(lead_date) }
+                v.span { v => v.text(" · ${lead.reading_time} min read") }
+            }
+            if lead.cover_image_id is .Some(img_id) {
+                let img_src = "/media/$img_id?w=1200&f=auto"
+                v.figure { v =>
+                    v.class("pub-figure")
+                    v.img(img_src, lead.title) { v =>
+                        v.attr("loading", "eager")
+                    }
+                }
+            }
+        }
+
+        if posts.len() > 1u64 {
+            v.section { v =>
+                v.class("pub-list")
+                v.div { v =>
+                    v.class("pub-section-head")
+                    v.h2 { v => v.text("Latest") }
+                    v.a("/journal") { v => v.text("All entries →") }
+                }
+                for i in 1u64..posts.len() {
+                    let post = posts[i]
+                    let aname = find_author_name(authors, post.author_id)
+                    let dt = format_dateline(post.published_date, post.created_at)
+                    let phref = "/journal/${post.slug}"
+                    v.article { v =>
+                        v.class("pub-row")
+                        v.div { v =>
+                            v.class("pub-row-meta")
+                            v.time_el { v => v.text(dt) }
+                            v.span { v => v.text(" · ") }
+                            v.span { v => v.text(category_label(post.category)) }
+                        }
+                        v.h3 { v =>
+                            v.class("pub-row-title")
+                            v.a(phref) { v => v.text(post.title) }
+                        }
+                        v.p { v =>
+                            v.class("pub-row-excerpt")
+                            v.text(post.excerpt)
+                        }
+                        if !aname.is_empty() {
+                            v.div { v =>
+                                v.class("pub-meta")
+                                v.text("By $aname · ${post.reading_time} min read")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+pub fn render_journal(
+    ctx: WebContext,
+    posts: [loom_schema.Post],
+    authors: [loom_schema.Author],
+    active_category: str,
+) -> str {
+    let title = "Journal — ${ctx.settings.site_name}"
+    render_shell(ctx, title, "Essays, notes, and dispatches.", "/journal") { v =>
+        v.div { v =>
+            v.class("pub-archive-head")
+            v.h1 { v => v.class("pub-page-title"); v.text("Journal") }
+            v.div { v =>
+                v.class("pub-cats")
+                let cats: [str; 5] = ["", "craft", "engineering", "announcements", "notes"]
+                let labels: [str; 5] = ["All", "Craft & Design", "Engineering", "Announcements", "Field Notes"]
+                for i in 0u64..5u64 {
+                    let c = cats[i]
+                    let href = if c.is_empty() { "/journal" } else { "/journal?category=$c" }
+                    let is_act = active_category == c
+                    let lbl = labels[i]
+                    v.a(href) { v =>
+                        v.class(if is_act { "pub-cat pub-cat--active" } else { "pub-cat" })
+                        v.text(lbl)
+                    }
+                }
+            }
+        }
+        v.div { v =>
+            v.class("pub-list")
+            let shown: u64 = 0u64
+            for i in 0u64..posts.len() {
+                let post = posts[i]
+                if !active_category.is_empty() && post.category != active_category { continue }
+                shown += 1u64
+                let aname = find_author_name(authors, post.author_id)
+                let dt = format_dateline(post.published_date, post.created_at)
+                let phref = "/journal/${post.slug}"
+                v.article { v =>
+                    v.class("pub-row")
+                    v.div { v =>
+                        v.class("pub-row-meta")
+                        v.time_el { v => v.text(dt) }
+                        v.span { v => v.text(" · ") }
+                        v.span { v => v.text(category_label(post.category)) }
+                    }
+                    v.h2 { v =>
+                        v.class("pub-row-title")
+                        v.a(phref) { v => v.text(post.title) }
+                    }
+                    v.p { v => v.class("pub-row-excerpt"); v.text(post.excerpt) }
+                    if !aname.is_empty() {
+                        v.div { v => v.class("pub-meta"); v.text("By $aname · ${post.reading_time} min read") }
+                    }
+                }
+            }
+            if shown == 0u64 {
+                v.p { v => v.class("pub-meta"); v.text("No stories in this category yet.") }
+            }
+        }
+    }
+}
+
+pub fn render_post(
+    ctx: WebContext,
+    post: loom_schema.Post,
+    authors: [loom_schema.Author],
+) -> str {
+    let title = "${post.title} — ${ctx.settings.site_name}"
+    let author = find_author(authors, post.author_id)
+    let dt = format_dateline(post.published_date, post.created_at)
+    let prose_html = md.to_html_with(post.body, md.Options.gfm())
+
+    render_shell(ctx, title, post.excerpt, "/journal/${post.slug}") { v =>
+        v.article { v =>
+            v.class("pub-article")
+            v.header { v =>
+                v.class("pub-article-head")
+                v.div { v =>
+                    v.class("pub-kicker")
+                    v.text(category_label(post.category))
+                }
+                v.h1 { v => v.class("pub-article-title"); v.text(post.title) }
+                if !post.excerpt.is_empty() {
+                    v.p { v => v.class("pub-lead-excerpt"); v.text(post.excerpt) }
+                }
+                v.div { v =>
+                    v.class("pub-meta")
+                    if author is .Some(a) {
+                        v.span { v => v.text("By ${a.name}") }
+                        if !a.role.is_empty() { v.span { v => v.text(", ${a.role}") } }
+                        v.span { v => v.text(" · ") }
+                    }
+                    v.time_el { v => v.text(dt) }
+                    v.span { v => v.text(" · ${post.reading_time} min read") }
+                }
+            }
+            if post.cover_image_id is .Some(img_id) {
+                let img_src = "/media/$img_id?w=1400&f=auto"
+                v.figure { v =>
+                    v.class("pub-figure")
+                    v.img(img_src, post.title) { _v => () }
+                }
+            }
+            v.div { v =>
+                v.class("pub-prose")
+                v.raw_html(web.SafeHtml.raw_trusted(prose_html.clone()))
+            }
+            if !post.tags.trim().is_empty() {
+                v.div { v =>
+                    v.class("pub-tags")
+                    let parts = post.tags.split(",")
+                    for i in 0u64..parts.len() {
+                        let t = parts[i].trim()
+                        if !t.is_empty() {
+                            v.span { v => v.class("pub-tag"); v.text("#$t") }
+                        }
+                    }
+                }
+            }
+            v.div { v =>
+                v.class("pub-back")
+                v.a("/journal") { v => v.text("← Back to Journal") }
+            }
+        }
+    }
+}
+
+pub fn render_page(ctx: WebContext, page: loom_schema.Page) -> str {
+    let seo_t = if !page.seo_title.is_empty() { page.seo_title.clone() } else { page.title.clone() }
+    let title = "$seo_t — ${ctx.settings.site_name}"
+    let desc = if !page.seo_description.is_empty() { page.seo_description.clone() } else { page.summary.clone() }
+    let prose_html = md.to_html_with(page.body, md.Options.gfm())
+
+    render_shell(ctx, title, desc, "/${page.slug}") { v =>
+        v.article { v =>
+            v.class("pub-article")
+            v.header { v =>
+                v.class("pub-article-head")
+                if !page.eyebrow.is_empty() {
+                    v.div { v => v.class("pub-kicker"); v.text(page.eyebrow) }
+                }
+                v.h1 { v => v.class("pub-article-title"); v.text(page.title) }
+                if !page.summary.is_empty() {
+                    v.p { v => v.class("pub-lead-excerpt"); v.text(page.summary) }
+                }
+            }
+            if page.hero_image_id is .Some(img_id) {
+                let img_src = "/media/$img_id?w=1400&f=auto"
+                v.figure { v =>
+                    v.class("pub-figure")
+                    v.img(img_src, page.title) { _v => () }
+                }
+            }
+            v.div { v =>
+                v.class("pub-prose")
+                v.raw_html(web.SafeHtml.raw_trusted(prose_html.clone()))
+            }
+        }
+    }
+}
+
+pub fn render_not_found(ctx: WebContext) -> str {
+    render_shell(ctx, "Not Found — ${ctx.settings.site_name}", "Page not found.", "") { v =>
+        v.section { v =>
+            v.class("pub-empty")
+            v.div { v => v.class("pub-kicker"); v.text("404") }
+            v.h1 { v => v.class("pub-article-title"); v.text("Page not found.") }
+            v.p { v =>
+                v.a("/") { v => v.text("← Return to the front page") }
+            }
+        }
+    }
+}

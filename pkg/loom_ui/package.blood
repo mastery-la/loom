@@ -1,0 +1,19 @@
+/// Extractable Apple-inspired UI component kit built on `blood-web` (`web.View<Msg>`).
+/// Pure `caps: []` — compiles identically to browser `wasm32` and native tests.
+Package {
+    name: "loom_ui"
+    src: "."
+    deps: [
+        Dep {
+            name: "web"
+            source: .Git {
+                url: "https://github.com/anomalyco/blood-web.git"
+                rev: "0cad9e775519704e4b986a0b8c9a15ffa6078bd4"
+                path: "pkg/web"
+            }
+            caps: []
+        }
+    ]
+    caps: []
+    test_caps: []
+}

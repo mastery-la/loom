@@ -1,0 +1,277 @@
+/// Apple-inspired precision minimalism UI primitives on `blood-web`'s `web.View<Msg>`.
+/// Semantic controls only: `<button type="button">`, `<a class="lm-btn">`, ARIA switches/tabs/dialogs.
+namespace loom_ui
+
+@derive(Copy, Eq, Show)
+pub enum BtnVariant {
+    Primary
+    Secondary
+    Ghost
+    Danger
+}
+
+@derive(Copy, Eq, Show)
+pub enum BtnSize {
+    Sm
+    Md
+}
+
+pub fn btn_class(variant: BtnVariant, size: BtnSize) -> str {
+    let v = match variant {
+        .Primary => "lm-btn lm-btn--primary",
+        .Secondary => "lm-btn lm-btn--secondary",
+        .Ghost => "lm-btn lm-btn--ghost",
+        .Danger => "lm-btn lm-btn--danger",
+    }
+    match size {
+        .Sm => "$v lm-btn--sm",
+        .Md => v,
+    }
+}
+
+pub fn button<Msg: Copy>(
+    mut v: web.View<Msg>,
+    label: str,
+    variant: BtnVariant,
+    size: BtnSize,
+    disabled: bool,
+    on_press: Msg,
+) {
+    let _ = v.open("button")
+    v.type_attr("button")
+    v.class(btn_class(variant, size))
+    if disabled { v.disabled(true) }
+    let m = on_press
+    v.on_click(move m)
+    v.text(label)
+    v.close()
+}
+
+pub fn link_button<Msg>(
+    mut v: web.View<Msg>,
+    label: str,
+    href: str,
+    variant: BtnVariant,
+    size: BtnSize,
+) {
+    let _ = v.open("a")
+    v.href(href)
+    v.class(btn_class(variant, size))
+    v.text(label)
+    v.close()
+}
+
+pub fn status_badge<Msg>(mut v: web.View<Msg>, status: str) {
+    let cls = if status == "published" {
+        "lm-badge lm-badge--green"
+    } else if status == "draft" {
+        "lm-badge lm-badge--amber"
+    } else if status == "archived" || status == "revoked" {
+        "lm-badge lm-badge--red"
+    } else {
+        "lm-badge"
+    }
+    let _ = v.open("span")
+    v.class(cls)
+    let _ = v.open("span")
+    v.class("lm-badge-dot")
+    v.aria_hidden()
+    v.close()
+    v.text(status)
+    v.close()
+}
+
+pub fn kbd<Msg>(mut v: web.View<Msg>, label: str) {
+    let _ = v.open("span")
+    v.class("lm-kbd")
+    v.text(label)
+    v.close()
+}
+
+pub fn surface<Msg>(mut v: web.View<Msg>, extra_class: str, body: (mut web.View<Msg>) -> ()) {
+    let cls = if extra_class.is_empty() { "lm-card" } else { "lm-card $extra_class" }
+    let _ = v.open("div")
+    v.class(cls)
+    body(mut v)
+    v.close()
+}
+
+pub fn field_wrapper<Msg>(
+    mut v: web.View<Msg>,
+    id: str,
+    label: str,
+    required: bool,
+    description: str,
+    control: (mut web.View<Msg>) -> (),
+) {
+    let _ = v.open("div")
+    v.class("lm-field")
+    let _ = v.open("label")
+    v.class("lm-label")
+    v.attr("for", id)
+    v.text(label)
+    if required {
+        let _ = v.open("span")
+        v.class("lm-req")
+        v.aria_hidden()
+        v.text(" *")
+        v.close()
+    }
+    v.close()
+    control(mut v)
+    if !description.is_empty() {
+        let _ = v.open("p")
+        v.class("lm-hint")
+        v.text(description)
+        v.close()
+    }
+    v.close()
+}
+
+pub fn text_input<Msg: Copy>(
+    mut v: web.View<Msg>,
+    id: str,
+    input_type: str,
+    value: str,
+    placeholder: str,
+    on_input: Msg,
+) {
+    let _ = v.open("input")
+    v.id(id)
+    v.type_attr(input_type)
+    v.class("lm-input")
+    v.value_prop(value)
+    if !placeholder.is_empty() { v.placeholder(placeholder) }
+    let m = on_input
+    v.on_input(move m)
+    v.close()
+}
+
+pub fn textarea_input<Msg: Copy>(
+    mut v: web.View<Msg>,
+    id: str,
+    value: str,
+    placeholder: str,
+    rows: i64,
+    mono: bool,
+    on_input: Msg,
+) {
+    let _ = v.open("textarea")
+    v.id(id)
+    v.class(if mono { "lm-textarea lm-mono" } else { "lm-textarea" })
+    v.attr("rows", "$rows")
+    v.value_prop(value)
+    if !placeholder.is_empty() { v.placeholder(placeholder) }
+    let m = on_input
+    v.on_input(move m)
+    v.close()
+}
+
+pub fn switch_control<Msg: Copy>(
+    mut v: web.View<Msg>,
+    id: str,
+    checked: bool,
+    label: str,
+    on_toggle: Msg,
+) {
+    let _ = v.open("button")
+    v.id(id)
+    v.type_attr("button")
+    v.role("switch")
+    v.aria("checked", if checked { "true" } else { "false" })
+    v.class(if checked { "lm-switch lm-switch--on" } else { "lm-switch" })
+    let m = on_toggle
+    v.on_click(move m)
+    let _ = v.open("span")
+    v.class("lm-switch-track")
+    let _ = v.open("span")
+    v.class("lm-switch-thumb")
+    v.close()
+    v.close()
+    let _ = v.open("span")
+    v.class("lm-switch-label")
+    v.text(label)
+    v.close()
+    v.close()
+}
+
+pub fn empty_state<Msg>(mut v: web.View<Msg>, title: str, body: str) {
+    let _ = v.open("div")
+    v.class("lm-empty")
+    let _ = v.open("h3")
+    v.class("lm-empty-title")
+    v.text(title)
+    v.close()
+    let _ = v.open("p")
+    v.class("lm-empty-body")
+    v.text(body)
+    v.close()
+    v.close()
+}
+
+/// Accessible centered modal dialog with frosted glass backdrop (`Escape` + backdrop close).
+pub fn modal<Msg: Copy>(
+    mut v: web.View<Msg>,
+    title: str,
+    subtitle: str,
+    instant: bool,
+    on_close: Msg,
+    content: (mut web.View<Msg>) -> (),
+) {
+    let _ = v.open("div")
+    v.class(if instant { "lm-modal-backdrop lm-modal-backdrop--instant" } else { "lm-modal-backdrop" })
+    if instant { v.attr("data-instant", "") }
+    let _ = v.open("div")
+    v.class("lm-modal-scrim")
+    let m = on_close
+    v.on_click(move m)
+    v.close()
+    let _ = v.open("div")
+    v.class("lm-modal")
+    v.role("dialog")
+    v.aria("modal", "true")
+    v.aria_label(title)
+    if !title.is_empty() {
+        let _ = v.open("div")
+        v.class("lm-modal-head")
+        let _ = v.open("div")
+        let _ = v.open("h2")
+        v.class("lm-modal-title")
+        v.text(title)
+        v.close()
+        if !subtitle.is_empty() {
+            let _ = v.open("p")
+            v.class("lm-modal-sub")
+            v.text(subtitle)
+            v.close()
+        }
+        v.close()
+        v.close()
+    }
+    let _ = v.open("div")
+    v.class("lm-modal-body")
+    content(mut v)
+    v.close()
+    v.close()
+    v.close()
+}
+
+pub fn toast<Msg: Copy>(mut v: web.View<Msg>, kind: str, message: str, on_dismiss: Msg) {
+    if message.is_empty() { return }
+    let _ = v.open("div")
+    v.class(if kind == "error" { "lm-toast lm-toast--error" } else { "lm-toast lm-toast--ok" })
+    v.role("status")
+    v.aria("live", "polite")
+    let _ = v.open("span")
+    v.text(message)
+    v.close()
+    let _ = v.open("button")
+    v.type_attr("button")
+    v.class("lm-toast-close")
+    v.aria_label("Dismiss")
+    let m = on_dismiss
+    v.on_click(move m)
+    v.text("×")
+    v.close()
+    v.close()
+}
