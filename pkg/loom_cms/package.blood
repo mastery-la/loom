@@ -1,0 +1,18 @@
+/// Loom CMS core domain services (Content CRUD, Revisions, Globals, Media + Image header sniffer,
+/// API Keys, and Bootstrap Seeding). Pure Blood over `sql.Db`, `MediaStore`, `Crypto`, and `WallClock`.
+Package {
+    name: "loom_cms"
+    src: "."
+    deps: [
+        Dep { name: "sql", source: .Blood, caps: [.Clock] }
+        Dep { name: "loom_wire", caps: [] }
+        Dep { name: "loom_orm", caps: [.Clock] }
+        Dep { name: "loom_schema", caps: [.Clock] }
+        Dep { name: "loom_auth", caps: [.Clock] }
+    ]
+    test_deps: [
+        Dep { name: "sql.sqlite", source: .Blood, caps: [.Clock, .Fs, .Random, .Stdio, .Scheduler] }
+    ]
+    caps: [.Clock]
+    test_caps: [.Clock, .Fs, .Random, .Stdio, .Scheduler]
+}

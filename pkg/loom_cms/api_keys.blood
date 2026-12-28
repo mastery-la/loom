@@ -1,0 +1,115 @@
+/// Scoped Content Delivery API keys (`loom_<prefix>_<secret>`, SHA-256 hashed at rest).
+namespace loom_cms
+
+priv fn encode_scopes(scopes: [str]) -> str {
+    let out: Vec<str> = []
+    for i in 0u64..scopes.len() {
+        let s = scopes[i].trim()
+        if s == "read:published" || s == "read:drafts" {
+            if !out.contains(s) { out.push(s) }
+        }
+    }
+    if out.is_empty() { out.push("read:published") }
+    std.json.encode(out)
+}
+
+priv fn decode_scopes(raw: str) -> Vec<str> {
+    try { std.json.decode<Vec<str>>(raw)? } catch { _ => ["read:published"] }
+}
+
+priv fn key_row_to_dto(row: loom_schema.ApiKeyRow) -> loom_wire.ApiKeyDto {
+    loom_wire.ApiKeyDto {
+        id: row.id.clone()
+        name: row.name.clone()
+        key_prefix: row.key_prefix.clone()
+        scopes: decode_scopes(row.scopes_json)
+        last_used_at: row.last_used_at.clone()
+        expires_at: row.expires_at.clone()
+        created_at: row.created_at.clone()
+        revoked_at: row.revoked_at.clone()
+    }
+}
+
+pub fn create_api_key(
+    name: str,
+    scopes: [str],
+    actor_id: Option<str>,
+) -> (loom_wire.ApiKeyDto, str) needs { sql.Db, loom_auth.Crypto, loom_auth.WallClock } fails { CmsError } {
+    let clean_name = name.trim()
+    if clean_name.is_empty() {
+        fail CmsError.Validation { field: "name", message: "API key name is required." }
+    }
+    let id = new_id("key")?
+    let raw_bytes = try { loom_auth.Crypto.random_bytes(24u64)? } catch { e => fail from_auth(e) }
+    let hex = loom_auth.bytes_to_hex(raw_bytes.view_of())
+    let prefix = "loom_${hex[0u64..8u64]}"
+    let plaintext = "${prefix}_${hex[8u64..hex.len()]}"
+    let key_hash = loom_auth.Crypto.sha256_hex(plaintext)
+    let scopes_json = encode_scopes(scopes)
+    let now = loom_auth.WallClock.now_iso()
+
+    let row = loom_schema.ApiKeyRow {
+        id
+        name: clean_name
+        key_prefix: prefix
+        key_hash
+        scopes_json
+        last_used_at: .None
+        expires_at: .None
+        created_by: actor_id.clone()
+        created_at: now
+        revoked_at: .None
+    }
+    try {
+        let _ = loom_schema.ApiKeyRow.insert(row)?
+    } catch {
+        e => fail CmsError.Sql(e)
+    }
+    (key_row_to_dto(row), plaintext)
+}
+
+pub fn list_api_keys() -> Vec<loom_wire.ApiKeyDto> needs { sql.Db } fails { CmsError } {
+    let rows = try {
+        sql"SELECT ${loom_schema.ApiKeyRow.cols()} FROM ${loom_schema.ApiKeyRow.table()} ORDER BY created_at DESC".query_as<loom_schema.ApiKeyRow>()?
+    } catch {
+        e => fail CmsError.Sql(e)
+    }
+    let out: Vec<loom_wire.ApiKeyDto> = Vec.with_capacity<loom_wire.ApiKeyDto>(rows.len())
+    for i in 0u64..rows.len() { out.push(key_row_to_dto(rows[i])) }
+    out
+}
+
+pub fn revoke_api_key(id: str) needs { sql.Db, loom_auth.WallClock } fails { CmsError } {
+    let now = loom_auth.WallClock.now_iso()
+    let changed = try {
+        sql"UPDATE api_keys SET revoked_at = $now WHERE id = $id AND revoked_at IS NULL".exec()?
+    } catch {
+        e => fail CmsError.Sql(e)
+    }
+    if changed == 0i64 {
+        fail CmsError.NotFound { resource: "api_key", id: id.clone() }
+    }
+}
+
+pub fn verify_api_key(token: str) -> Option<loom_wire.ApiKeyDto> needs { sql.Db, loom_auth.Crypto, loom_auth.WallClock } fails { CmsError } {
+    let trimmed = token.trim()
+    if trimmed.is_empty() { return .None }
+    let hash = loom_auth.Crypto.sha256_hex(trimmed)
+    let row_opt = try {
+        sql"SELECT ${loom_schema.ApiKeyRow.cols()} FROM ${loom_schema.ApiKeyRow.table()} WHERE key_hash = $hash AND revoked_at IS NULL LIMIT 1".query_opt<loom_schema.ApiKeyRow>()?
+    } catch {
+        e => fail CmsError.Sql(e)
+    }
+    let .Some(row) = row_opt else { return .None }
+    let now = loom_auth.WallClock.now_iso()
+    try {
+        let _ = sql"UPDATE api_keys SET last_used_at = $now WHERE id = ${row.id}".exec()?
+    } catch {
+        _ => ()
+    }
+    .Some(key_row_to_dto(row))
+}
+
+pub fn has_scope(key: loom_wire.ApiKeyDto, want: str) -> bool {
+    key.scopes.contains(want)
+}

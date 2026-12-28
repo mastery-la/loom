@@ -1,0 +1,490 @@
+/// Content CRUD, typed per-table ActiveRecord dispatch, revision snapshots/restore,
+/// singleton globals, dashboard stats, and default seed data.
+namespace loom_cms
+
+priv fn count_table(table: str, status_opt: Option<str>) -> i64 needs { sql.Db } fails { CmsError } {
+    try {
+        match status_opt {
+            .None => sql"SELECT COUNT(*) FROM ${sql.ident(table)}".scalar<i64>()?,
+            .Some(s) => sql"SELECT COUNT(*) FROM ${sql.ident(table)} WHERE status = $s".scalar<i64>()?,
+        }
+    } catch {
+        e => fail CmsError.Sql(e)
+    }
+}
+
+pub fn get_stats() -> loom_wire.DashboardStats needs { sql.Db } fails { CmsError } {
+    let p_total = count_table("pages", .None)?
+    let p_pub = count_table("pages", .Some("published"))?
+    let p_draft = count_table("pages", .Some("draft"))?
+
+    let post_total = count_table("posts", .None)?
+    let post_pub = count_table("posts", .Some("published"))?
+    let post_draft = count_table("posts", .Some("draft"))?
+
+    let a_total = count_table("authors", .None)?
+    let a_pub = count_table("authors", .Some("published"))?
+    let a_draft = count_table("authors", .Some("draft"))?
+
+    let media_count = count_table("media", .None)?
+    let api_key_count = try {
+        sql"SELECT COUNT(*) FROM api_keys WHERE revoked_at IS NULL".scalar<i64>()?
+    } catch {
+        e => fail CmsError.Sql(e)
+    }
+
+    let recent: Vec<loom_wire.EntryDto> = []
+    let posts = try { loom_schema.Post.list_filtered(.None, .None, 4i64, 0i64)? } catch { e => fail from_orm(e) }
+    for i in 0u64..posts.len() { recent.push(posts[i].to_entry_dto()) }
+    let pages = try { loom_schema.Page.list_filtered(.None, .None, 3i64, 0i64)? } catch { e => fail from_orm(e) }
+    for i in 0u64..pages.len() { recent.push(pages[i].to_entry_dto()) }
+
+    loom_wire.DashboardStats {
+        collections: [
+            loom_wire.CollectionStat { slug: "pages", label: "Pages", total: p_total, published: p_pub, draft: p_draft },
+            loom_wire.CollectionStat { slug: "posts", label: "Journal Posts", total: post_total, published: post_pub, draft: post_draft },
+            loom_wire.CollectionStat { slug: "authors", label: "Authors", total: a_total, published: a_pub, draft: a_draft },
+        ]
+        total_entries: p_total + post_total + a_total
+        published_entries: p_pub + post_pub + a_pub
+        draft_entries: p_draft + post_draft + a_draft
+        media_count
+        api_key_count
+        recent: move recent
+    }
+}
+
+pub fn list_entries(
+    collection: str,
+    status: Option<str>,
+    search: Option<str>,
+    limit: i64,
+    offset: i64,
+) -> (Vec<loom_wire.EntryDto>, i64) needs { sql.Db } fails { CmsError } {
+    if collection == "pages" {
+        let rows = try { loom_schema.Page.list_filtered(status.clone(), search, limit, offset)? } catch { e => fail from_orm(e) }
+        let out: Vec<loom_wire.EntryDto> = Vec.with_capacity<loom_wire.EntryDto>(rows.len())
+        for i in 0u64..rows.len() { out.push(rows[i].to_entry_dto()) }
+        let total = count_table("pages", status)?
+        return (move out, total)
+    }
+    if collection == "posts" {
+        let rows = try { loom_schema.Post.list_filtered(status.clone(), search, limit, offset)? } catch { e => fail from_orm(e) }
+        let out: Vec<loom_wire.EntryDto> = Vec.with_capacity<loom_wire.EntryDto>(rows.len())
+        for i in 0u64..rows.len() { out.push(rows[i].to_entry_dto()) }
+        let total = count_table("posts", status)?
+        return (move out, total)
+    }
+    if collection == "authors" {
+        let rows = try { loom_schema.Author.list_filtered(status.clone(), search, limit, offset)? } catch { e => fail from_orm(e) }
+        let out: Vec<loom_wire.EntryDto> = Vec.with_capacity<loom_wire.EntryDto>(rows.len())
+        for i in 0u64..rows.len() { out.push(rows[i].to_entry_dto()) }
+        let total = count_table("authors", status)?
+        return (move out, total)
+    }
+    fail CmsError.NotFound { resource: "collection", id: collection.clone() }
+}
+
+pub fn get_entry(collection: str, id: str) -> loom_wire.EntryDto needs { sql.Db } fails { CmsError } {
+    if collection == "pages" {
+        let row = try { loom_schema.Page.find(id)? } catch { e => fail CmsError.Sql(e) }
+        let .Some(p) = row else { fail CmsError.NotFound { resource: "page", id: id.clone() } }
+        return p.to_entry_dto()
+    }
+    if collection == "posts" {
+        let row = try { loom_schema.Post.find(id)? } catch { e => fail CmsError.Sql(e) }
+        let .Some(p) = row else { fail CmsError.NotFound { resource: "post", id: id.clone() } }
+        return p.to_entry_dto()
+    }
+    if collection == "authors" {
+        let row = try { loom_schema.Author.find(id)? } catch { e => fail CmsError.Sql(e) }
+        let .Some(a) = row else { fail CmsError.NotFound { resource: "author", id: id.clone() } }
+        return a.to_entry_dto()
+    }
+    fail CmsError.NotFound { resource: "collection", id: collection.clone() }
+}
+
+pub fn get_entry_by_slug(collection: str, slug: str, include_drafts: bool) -> loom_wire.EntryDto needs { sql.Db } fails { CmsError } {
+    if collection == "pages" {
+        let row = try { loom_schema.Page.find_by_slug(slug, include_drafts)? } catch { e => fail from_orm(e) }
+        let .Some(p) = row else { fail CmsError.NotFound { resource: "page", id: slug.clone() } }
+        return p.to_entry_dto()
+    }
+    if collection == "posts" {
+        let row = try { loom_schema.Post.find_by_slug(slug, include_drafts)? } catch { e => fail from_orm(e) }
+        let .Some(p) = row else { fail CmsError.NotFound { resource: "post", id: slug.clone() } }
+        return p.to_entry_dto()
+    }
+    if collection == "authors" {
+        let row = try { loom_schema.Author.find_by_slug(slug, include_drafts)? } catch { e => fail from_orm(e) }
+        let .Some(a) = row else { fail CmsError.NotFound { resource: "author", id: slug.clone() } }
+        return a.to_entry_dto()
+    }
+    fail CmsError.NotFound { resource: "collection", id: collection.clone() }
+}
+
+pub fn create_entry(
+    collection: str,
+    title_opt: Option<str>,
+    slug_opt: Option<str>,
+    status_opt: Option<str>,
+    fields: [loom_wire.FieldValue],
+    actor_id: Option<str>,
+) -> loom_wire.EntryDto needs { sql.Db, loom_auth.Crypto, loom_auth.WallClock } fails { CmsError } {
+    let now = loom_auth.WallClock.now_iso()
+    let rev_id = new_id("rev")?
+
+    if collection == "pages" {
+        let id = new_id("pag")?
+        let p = try { loom_schema.Page.build_new(id, title_opt, slug_opt, status_opt, fields, actor_id.clone(), now.clone())? } catch { e => fail from_orm(e) }
+        try { let _ = loom_schema.Page.insert(p)? } catch { e => fail from_orm(loom_orm.map_sql_err(e, "A page with slug '${p.slug}' already exists.")) }
+        let snap = std.json.encode(p)
+        try { let _ = loom_orm.record_revision(rev_id, "pages", p.id, p.title, p.slug, p.status, snap, actor_id, now)? } catch { e => fail from_orm(e) }
+        return p.to_entry_dto()
+    }
+    if collection == "posts" {
+        let id = new_id("pst")?
+        let p = try { loom_schema.Post.build_new(id, title_opt, slug_opt, status_opt, fields, actor_id.clone(), now.clone())? } catch { e => fail from_orm(e) }
+        try { let _ = loom_schema.Post.insert(p)? } catch { e => fail from_orm(loom_orm.map_sql_err(e, "A post with slug '${p.slug}' already exists.")) }
+        let snap = std.json.encode(p)
+        try { let _ = loom_orm.record_revision(rev_id, "posts", p.id, p.title, p.slug, p.status, snap, actor_id, now)? } catch { e => fail from_orm(e) }
+        return p.to_entry_dto()
+    }
+    if collection == "authors" {
+        let id = new_id("aut")?
+        let a = try { loom_schema.Author.build_new(id, title_opt, slug_opt, status_opt, fields, actor_id.clone(), now.clone())? } catch { e => fail from_orm(e) }
+        try { let _ = loom_schema.Author.insert(a)? } catch { e => fail from_orm(loom_orm.map_sql_err(e, "An author with slug '${a.slug}' already exists.")) }
+        let snap = std.json.encode(a)
+        try { let _ = loom_orm.record_revision(rev_id, "authors", a.id, a.name, a.slug, a.status, snap, actor_id, now)? } catch { e => fail from_orm(e) }
+        return a.to_entry_dto()
+    }
+    fail CmsError.NotFound { resource: "collection", id: collection.clone() }
+}
+
+priv fn opt_or_some(a: Option<str>, fallback: str) -> Option<str> {
+    match a {
+        .Some(v) => .Some(v.clone()),
+        .None => .Some(fallback.clone()),
+    }
+}
+
+pub fn update_entry(
+    collection: str,
+    id: str,
+    title_opt: Option<str>,
+    slug_opt: Option<str>,
+    status_opt: Option<str>,
+    fields: [loom_wire.FieldValue],
+    actor_id: Option<str>,
+) -> loom_wire.EntryDto needs { sql.Db, loom_auth.Crypto, loom_auth.WallClock } fails { CmsError } {
+    let now = loom_auth.WallClock.now_iso()
+    let rev_id = new_id("rev")?
+
+    if collection == "pages" {
+        let existing_opt = try { loom_schema.Page.find(id)? } catch { e => fail CmsError.Sql(e) }
+        let .Some(existing) = existing_opt else { fail CmsError.NotFound { resource: "page", id: id.clone() } }
+        let p = try {
+            loom_schema.Page.build_new(
+                existing.id,
+                opt_or_some(title_opt, existing.title),
+                opt_or_some(slug_opt, existing.slug),
+                opt_or_some(status_opt, existing.status),
+                fields,
+                actor_id.clone(),
+                now.clone(),
+            )?
+        } catch { e => fail from_orm(e) }
+        p.created_at = existing.created_at.clone()
+        p.created_by = existing.created_by.clone()
+        if existing.published_at is .Some(pa) { p.published_at = .Some(pa.clone()) }
+        try { let _ = loom_schema.Page.update(p)? } catch { e => fail from_orm(loom_orm.map_sql_err(e, "A page with slug '${p.slug}' already exists.")) }
+        let snap = std.json.encode(p)
+        try { let _ = loom_orm.record_revision(rev_id, "pages", p.id, p.title, p.slug, p.status, snap, actor_id, now)? } catch { e => fail from_orm(e) }
+        return p.to_entry_dto()
+    }
+    if collection == "posts" {
+        let existing_opt = try { loom_schema.Post.find(id)? } catch { e => fail CmsError.Sql(e) }
+        let .Some(existing) = existing_opt else { fail CmsError.NotFound { resource: "post", id: id.clone() } }
+        let p = try {
+            loom_schema.Post.build_new(
+                existing.id,
+                opt_or_some(title_opt, existing.title),
+                opt_or_some(slug_opt, existing.slug),
+                opt_or_some(status_opt, existing.status),
+                fields,
+                actor_id.clone(),
+                now.clone(),
+            )?
+        } catch { e => fail from_orm(e) }
+        p.created_at = existing.created_at.clone()
+        p.created_by = existing.created_by.clone()
+        if existing.published_at is .Some(pa) { p.published_at = .Some(pa.clone()) }
+        try { let _ = loom_schema.Post.update(p)? } catch { e => fail from_orm(loom_orm.map_sql_err(e, "A post with slug '${p.slug}' already exists.")) }
+        let snap = std.json.encode(p)
+        try { let _ = loom_orm.record_revision(rev_id, "posts", p.id, p.title, p.slug, p.status, snap, actor_id, now)? } catch { e => fail from_orm(e) }
+        return p.to_entry_dto()
+    }
+    if collection == "authors" {
+        let existing_opt = try { loom_schema.Author.find(id)? } catch { e => fail CmsError.Sql(e) }
+        let .Some(existing) = existing_opt else { fail CmsError.NotFound { resource: "author", id: id.clone() } }
+        let a = try {
+            loom_schema.Author.build_new(
+                existing.id,
+                opt_or_some(title_opt, existing.name),
+                opt_or_some(slug_opt, existing.slug),
+                opt_or_some(status_opt, existing.status),
+                fields,
+                actor_id.clone(),
+                now.clone(),
+            )?
+        } catch { e => fail from_orm(e) }
+        a.created_at = existing.created_at.clone()
+        a.created_by = existing.created_by.clone()
+        if existing.published_at is .Some(pa) { a.published_at = .Some(pa.clone()) }
+        try { let _ = loom_schema.Author.update(a)? } catch { e => fail from_orm(loom_orm.map_sql_err(e, "An author with slug '${a.slug}' already exists.")) }
+        let snap = std.json.encode(a)
+        try { let _ = loom_orm.record_revision(rev_id, "authors", a.id, a.name, a.slug, a.status, snap, actor_id, now)? } catch { e => fail from_orm(e) }
+        return a.to_entry_dto()
+    }
+    fail CmsError.NotFound { resource: "collection", id: collection.clone() }
+}
+
+pub fn delete_entry(collection: str, id: str) needs { sql.Db } fails { CmsError } {
+    if collection == "pages" {
+        let n = try { loom_schema.Page.delete(id)? } catch { e => fail CmsError.Sql(e) }
+        if n == 0i64 { fail CmsError.NotFound { resource: "page", id: id.clone() } }
+    } else if collection == "posts" {
+        let n = try { loom_schema.Post.delete(id)? } catch { e => fail CmsError.Sql(e) }
+        if n == 0i64 { fail CmsError.NotFound { resource: "post", id: id.clone() } }
+    } else if collection == "authors" {
+        let n = try { loom_schema.Author.delete(id)? } catch { e => fail CmsError.Sql(e) }
+        if n == 0i64 { fail CmsError.NotFound { resource: "author", id: id.clone() } }
+    } else {
+        fail CmsError.NotFound { resource: "collection", id: collection.clone() }
+    }
+    try { loom_orm.delete_revisions_for(collection, id)? } catch { e => fail from_orm(e) }
+}
+
+pub fn list_revisions(collection: str, record_id: str) -> Vec<loom_wire.RevisionDto> needs { sql.Db } fails { CmsError } {
+    let rows = try { loom_orm.list_revisions(collection, record_id)? } catch { e => fail from_orm(e) }
+    let out: Vec<loom_wire.RevisionDto> = Vec.with_capacity<loom_wire.RevisionDto>(rows.len())
+    for i in 0u64..rows.len() {
+        out.push(rows[i].to_dto())
+    }
+    out
+}
+
+pub fn restore_revision(
+    collection: str,
+    record_id: str,
+    revision_id: str,
+    actor_id: Option<str>,
+) -> loom_wire.EntryDto needs { sql.Db, loom_auth.Crypto, loom_auth.WallClock } fails { CmsError } {
+    let rev = try { loom_orm.find_revision(collection, record_id, revision_id)? } catch { e => fail from_orm(e) }
+    let now = loom_auth.WallClock.now_iso()
+    let new_rev_id = new_id("rev")?
+
+    if collection == "pages" {
+        let restored = try { std.json.decode<loom_schema.Page>(rev.snapshot_json)? } catch {
+            _ => fail CmsError.Validation { field: "snapshot", message: "Corrupt revision snapshot." }
+        }
+        restored.updated_at = now.clone()
+        restored.updated_by = actor_id.clone()
+        try { let _ = loom_schema.Page.update(restored)? } catch { e => fail CmsError.Sql(e) }
+        let snap = std.json.encode(restored)
+        try { let _ = loom_orm.record_revision(new_rev_id, "pages", restored.id, restored.title, restored.slug, restored.status, snap, actor_id, now)? } catch { e => fail from_orm(e) }
+        return restored.to_entry_dto()
+    }
+    if collection == "posts" {
+        let restored = try { std.json.decode<loom_schema.Post>(rev.snapshot_json)? } catch {
+            _ => fail CmsError.Validation { field: "snapshot", message: "Corrupt revision snapshot." }
+        }
+        restored.updated_at = now.clone()
+        restored.updated_by = actor_id.clone()
+        try { let _ = loom_schema.Post.update(restored)? } catch { e => fail CmsError.Sql(e) }
+        let snap = std.json.encode(restored)
+        try { let _ = loom_orm.record_revision(new_rev_id, "posts", restored.id, restored.title, restored.slug, restored.status, snap, actor_id, now)? } catch { e => fail from_orm(e) }
+        return restored.to_entry_dto()
+    }
+    if collection == "authors" {
+        let restored = try { std.json.decode<loom_schema.Author>(rev.snapshot_json)? } catch {
+            _ => fail CmsError.Validation { field: "snapshot", message: "Corrupt revision snapshot." }
+        }
+        restored.updated_at = now.clone()
+        restored.updated_by = actor_id.clone()
+        try { let _ = loom_schema.Author.update(restored)? } catch { e => fail CmsError.Sql(e) }
+        let snap = std.json.encode(restored)
+        try { let _ = loom_orm.record_revision(new_rev_id, "authors", restored.id, restored.name, restored.slug, restored.status, snap, actor_id, now)? } catch { e => fail from_orm(e) }
+        return restored.to_entry_dto()
+    }
+    fail CmsError.NotFound { resource: "collection", id: collection.clone() }
+}
+
+// ── Globals ─────────────────────────────────────────────────────────────────
+
+pub fn get_global(slug: str) -> loom_wire.GlobalDto needs { sql.Db, loom_auth.WallClock } fails { CmsError } {
+    let now = loom_auth.WallClock.now_iso()
+    if slug == "site-settings" {
+        let s = try { loom_schema.SiteSettings.load_or_default(now)? } catch { e => fail from_orm(e) }
+        return s.to_global_dto()
+    }
+    if slug == "navigation" {
+        let n = try { loom_schema.Navigation.load_or_default(now)? } catch { e => fail from_orm(e) }
+        return n.to_global_dto()
+    }
+    fail CmsError.NotFound { resource: "global", id: slug.clone() }
+}
+
+pub fn save_global(
+    slug: str,
+    fields: [loom_wire.FieldValue],
+    actor_id: Option<str>,
+) -> loom_wire.GlobalDto needs { sql.Db, loom_auth.WallClock } fails { CmsError } {
+    let now = loom_auth.WallClock.now_iso()
+    if slug == "site-settings" {
+        let site_name = loom_wire.field_get_or(fields, "site_name", "Loom").trim()
+        try { loom_orm.validate_required("site_name", site_name, "Site Name")? } catch { e => fail from_orm(e) }
+        let row = loom_schema.SiteSettings {
+            id: 1i64
+            site_name
+            tagline: loom_wire.field_get_or(fields, "tagline", "").trim()
+            description: loom_wire.field_get_or(fields, "description", "").trim()
+            logo_id: loom_orm.opt_nonempty(loom_wire.field_get_or(fields, "logo_id", ""))
+            footer_note: loom_wire.field_get_or(fields, "footer_note", "Published with Loom.").trim()
+            contact_email: loom_wire.field_get_or(fields, "contact_email", "").trim()
+            updated_by: actor_id.clone()
+            updated_at: now
+        }
+        let existing = try { loom_schema.SiteSettings.find(1i64)? } catch { e => fail CmsError.Sql(e) }
+        try {
+            if existing is .Some(_) {
+                let _ = loom_schema.SiteSettings.update(row)?
+            } else {
+                let _ = loom_schema.SiteSettings.insert(row)?
+            }
+        } catch { e => fail CmsError.Sql(e) }
+        return row.to_global_dto()
+    }
+    if slug == "navigation" {
+        let row = loom_schema.Navigation {
+            id: 1i64
+            announcement_text: loom_wire.field_get_or(fields, "announcement_text", "").trim()
+            primary_cta_label: loom_wire.field_get_or(fields, "primary_cta_label", "Open Studio").trim()
+            primary_cta_href: loom_wire.field_get_or(fields, "primary_cta_href", "/studio").trim()
+            links_json: loom_wire.field_get_or(fields, "links_json", "{}").trim()
+            updated_by: actor_id.clone()
+            updated_at: now
+        }
+        let existing = try { loom_schema.Navigation.find(1i64)? } catch { e => fail CmsError.Sql(e) }
+        try {
+            if existing is .Some(_) {
+                let _ = loom_schema.Navigation.update(row)?
+            } else {
+                let _ = loom_schema.Navigation.insert(row)?
+            }
+        } catch { e => fail CmsError.Sql(e) }
+        return row.to_global_dto()
+    }
+    fail CmsError.NotFound { resource: "global", id: slug.clone() }
+}
+
+// ── Default Seed Bootstrap ──────────────────────────────────────────────────
+
+pub fn seed_if_empty() -> bool needs { sql.Db, loom_auth.WallClock } fails { CmsError } {
+    let posts_n = count_table("posts", .None)?
+    let pages_n = count_table("pages", .None)?
+    let authors_n = count_table("authors", .None)?
+    if posts_n > 0i64 || pages_n > 0i64 || authors_n > 0i64 {
+        return false
+    }
+
+    let now = loom_auth.WallClock.now_iso()
+    let author = loom_schema.Author {
+        id: "aut_clara_vance"
+        slug: "clara-vance"
+        name: "Clara Vance"
+        status: "published"
+        role: "Editorial Director"
+        bio: "Notes on edge publishing, calm software, and full-stack systems."
+        avatar_id: .None
+        website: "https://loom.dev"
+        published_at: .Some(now.clone())
+        created_by: .None
+        updated_by: .None
+        created_at: now.clone()
+        updated_at: now.clone()
+    }
+
+    let post1 = loom_schema.Post {
+        id: "pst_welcome_blood"
+        slug: "publishing-at-the-edge-in-blood"
+        title: "Publishing at the Edge in Blood"
+        status: "published"
+        excerpt: "One Cloudflare Worker, per-type ActiveRecord tables in D1, zero client JavaScript on public pages, and a WASM Studio."
+        category: "engineering"
+        author_id: .Some("aut_clara_vance")
+        cover_image_id: .None
+        published_date: .Some("2026-12-28")
+        reading_time: 4i64
+        featured: true
+        tags: "blood, cloudflare, cms"
+        body: "Loom is a self-hosted publication and content studio running **entirely in Blood** inside a single Cloudflare Worker.\n\n## Why one Worker?\n\nEvery public route renders straight from Cloudflare D1 using typed ActiveRecord tables (`@derive(sql.Table)`) and pure-Blood Markdown (`pkg/md`) — shipping **0 bytes of JavaScript** to readers.\n\nMeanwhile, `/studio` boots a single shared WebAssembly module driven by `blood-web` and a typed binary wire protocol over the exact same origin. No cross-origin cookie gymnastics, no proxy glue, and instant local iteration.\n\n> Make the content take charge first. Everything else stays out of the way."
+        published_at: .Some(now.clone())
+        created_by: .None
+        updated_by: .None
+        created_at: now.clone()
+        updated_at: now.clone()
+    }
+
+    let post2 = loom_schema.Post {
+        id: "pst_typography_canvas"
+        slug: "a-quiet-canvas-for-long-form-writing"
+        title: "A Quiet Canvas for Long-Form Writing"
+        status: "published"
+        excerpt: "Stripping away decorative cards and loud chrome so every essay feels ready for a fresh coat of paint."
+        category: "craft"
+        author_id: .Some("aut_clara_vance")
+        cover_image_id: .None
+        published_date: .Some("2026-12-26")
+        reading_time: 3i64
+        featured: false
+        tags: "typography, design, editorial"
+        body: "Good publishing software gets out of the reader's way. Pure white paper, crisp black ink, thin hairlines, and generous serif rhythm let words carry the page.\n\nOpen `/studio` to edit this post, inspect its revision history, upload media to R2, or add your own typed tables in `pkg/loom_schema`."
+        published_at: .Some(now.clone())
+        created_by: .None
+        updated_by: .None
+        created_at: now.clone()
+        updated_at: now.clone()
+    }
+
+    let about = loom_schema.Page {
+        id: "pag_about"
+        slug: "about"
+        title: "About This Publication"
+        status: "published"
+        eyebrow: "Colophon"
+        summary: "A minimal starter publication powered by Loom CMS in Blood on Cloudflare Workers, D1, R2, and Alchemy."
+        hero_image_id: .None
+        body: "This site is served from the same Cloudflare Worker that powers your editorial Studio.\n\n- **Database:** Cloudflare D1 with per-type `@derive(sql.Table)` models\n- **Media:** Cloudflare R2 + on-the-fly Cloudflare Images transforms\n- **Auth:** Extractable `pkg/loom_auth` Email OTP via Cloudflare Email Service\n- **Frontend:** Tier 0 zero-JS public pages + Tier 2 WASM Studio"
+        show_in_nav: true
+        seo_title: "About"
+        seo_description: "About this Loom publication."
+        published_at: .Some(now.clone())
+        created_by: .None
+        updated_by: .None
+        created_at: now.clone()
+        updated_at: now.clone()
+    }
+
+    try {
+        let _ = loom_schema.Author.insert(author)?
+        let _ = loom_schema.Post.insert(post1)?
+        let _ = loom_schema.Post.insert(post2)?
+        let _ = loom_schema.Page.insert(about)?
+        let _ = loom_schema.SiteSettings.insert(loom_schema.default_site_settings(now.clone()))?
+        let _ = loom_schema.Navigation.insert(loom_schema.default_navigation(now))?
+    } catch {
+        e => fail CmsError.Sql(e)
+    }
+    true
+}

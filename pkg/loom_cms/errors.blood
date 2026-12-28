@@ -1,0 +1,81 @@
+/// Core CMS error types and open storage capabilities.
+namespace loom_cms
+
+@derive(Eq, Show)
+pub enum CmsError {
+    Validation { field: str, message: str }
+    NotFound { resource: str, id: str }
+    Conflict { message: str }
+    Unauthorized { message: str }
+    Storage { message: str }
+    Sql(sql.Error)
+}
+
+pub fn CmsError.status_code(e: CmsError) -> u16 {
+    match e {
+        .Validation { .. } => 400u16,
+        .Unauthorized { .. } => 401u16,
+        .NotFound { .. } => 404u16,
+        .Conflict { .. } => 409u16,
+        .Storage { .. } => 502u16,
+        .Sql(_) => 500u16,
+    }
+}
+
+pub fn CmsError.error_code(e: CmsError) -> str {
+    match e {
+        .Validation { .. } => "validation_error",
+        .Unauthorized { .. } => "unauthorized",
+        .NotFound { .. } => "not_found",
+        .Conflict { .. } => "conflict",
+        .Storage { .. } => "storage_error",
+        .Sql(_) => "database_error",
+    }
+}
+
+pub fn CmsError.message(e: CmsError) -> str {
+    match e {
+        .Validation { message, .. } => message.clone(),
+        .Unauthorized { message } => message.clone(),
+        .NotFound { resource, id } => "$resource '$id' not found.",
+        .Conflict { message } => message.clone(),
+        .Storage { message } => message.clone(),
+        .Sql(se) => "Database error: $se",
+    }
+}
+
+pub fn from_orm(e: loom_orm.OrmError) -> CmsError {
+    match e {
+        .Validation { field, message } => CmsError.Validation { field: field.clone(), message: message.clone() },
+        .NotFound { table, id } => CmsError.NotFound { resource: table.clone(), id: id.clone() },
+        .Conflict { message } => CmsError.Conflict { message: message.clone() },
+        .Sql(se) => CmsError.Sql(se),
+    }
+}
+
+pub fn from_auth(e: loom_auth.AuthError) -> CmsError {
+    match e {
+        .Unauthorized { message } => CmsError.Unauthorized { message: message.clone() },
+        .Forbidden { message } => CmsError.Unauthorized { message: message.clone() },
+        .Sql(se) => CmsError.Sql(se),
+        other => CmsError.Validation { field: "auth", message: "$other" },
+    }
+}
+
+@derive(Eq, Show)
+pub struct StoredObject {
+    pub bytes: Vec<u8>
+    pub content_type: str
+    pub etag: str
+}
+
+/// Abstract binary object storage (Cloudflare R2 in production, in-memory map in `blood test`).
+pub service MediaStore {
+    fn put(key: str, data: [u8], content_type: str) fails { CmsError }
+    fn get(key: str) -> Option<StoredObject> fails { CmsError }
+    fn delete(key: str) fails { CmsError }
+}
+
+pub fn new_id(prefix: str) -> str needs { loom_auth.Crypto } fails { CmsError } {
+    try { loom_auth.random_id(prefix)? } catch { e => fail from_auth(e) }
+}

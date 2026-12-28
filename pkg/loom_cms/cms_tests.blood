@@ -1,0 +1,151 @@
+namespace loom_cms
+
+priv struct FakeCmsState {
+    pub counter: u64
+    pub objects: Map<str, StoredObject>
+}
+
+@overflow(wrap)
+priv fn cms_fnv(seed: u64, data: [u8]) -> u64 {
+    let acc = seed
+    for i in 0u64..data.len() {
+        acc = (acc ^ data[i].to_u64()) * 1099511628211u64
+    }
+    acc
+}
+
+priv layer FakeCmsEnv: MediaStore, loom_auth.Crypto, loom_auth.WallClock {
+    let st: std.sync.Mutex<FakeCmsState> = std.sync.Mutex.new(FakeCmsState {
+        counter: 1u64
+        objects: Map.new<str, StoredObject>()
+    })
+
+    fn put(key: str, data: [u8], content_type: str) fails { CmsError } {
+        st.with { mut s =>
+            let _ = s.objects.insert(key.clone(), StoredObject {
+                bytes: data.to_vec()
+                content_type: content_type.clone()
+                etag: "\"fake-etag\""
+            })
+        }
+    }
+
+    fn get(key: str) -> Option<StoredObject> fails { CmsError } {
+        st.with { s =>
+            match s.objects.get_view(key) {
+                .Some(obj) => .Some(StoredObject {
+                    bytes: obj.bytes.clone()
+                    content_type: obj.content_type.clone()
+                    etag: obj.etag.clone()
+                }),
+                .None => .None,
+            }
+        }
+    }
+
+    fn delete(key: str) fails { CmsError } {
+        st.with { mut s =>
+            let _ = s.objects.remove(key)
+        }
+    }
+
+    fn random_bytes(len: u64) -> Vec<u8> fails { loom_auth.AuthError } {
+        st.with { mut s =>
+            let seed = s.counter
+            s.counter += 1u64
+            let out: Vec<u8> = Vec.with_capacity<u8>(len)
+            for i in 0u64..len {
+                out.push(((seed * 29u64 + i * 13u64 + 3u64) & 0xFFu64).to_u8())
+            }
+            out
+        }
+    }
+
+    fn sha256_hex(data: [u8]) -> str {
+        let h = cms_fnv(14695981039346656037u64, data)
+        "sha_${h}_${data.len()}"
+    }
+
+    fn hmac_sha256_hex(key: [u8], data: [u8]) -> str {
+        let h = cms_fnv(cms_fnv(14695981039346656037u64, key), data)
+        "hmac_${h}_${data.len()}"
+    }
+
+    fn ct_eq(a: str, b: str) -> bool { a == b }
+    fn now_ms() -> i64 { 1_766_900_000_000i64 }
+    fn now_iso() -> str { "2026-12-28T09:30:00Z" }
+}
+
+test "Seed, CRUD, Revisions restore, Globals, Media PNG dimensions, and API keys" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory, FakeCmsEnv } {
+        sql.exec_script(loom_schema.cms_ddl_sql())?
+
+        // Seed idempotent
+        assert seed_if_empty()?
+        assert !seed_if_empty()?
+
+        let stats = get_stats()?
+        assert stats.total_entries == 4i64
+
+        // Create, update, and restore a Post revision
+        let created = create_entry(
+            "posts",
+            .Some("Original Draft"),
+            .None,
+            .Some("draft"),
+            [
+                loom_wire.FieldValue { name: "excerpt", value: "First version" },
+                loom_wire.FieldValue { name: "body", value: "Hello v1" },
+            ],
+            .Some("usr_1"),
+        )?
+        assert created.slug == "original-draft"
+
+        let updated = update_entry(
+            "posts",
+            created.id,
+            .Some("Published Title"),
+            .Some("original-draft"),
+            .Some("published"),
+            [
+                loom_wire.FieldValue { name: "excerpt", value: "Second version" },
+                loom_wire.FieldValue { name: "body", value: "Hello v2" },
+            ],
+            .Some("usr_1"),
+        )?
+        assert updated.status == "published"
+
+        let revs = list_revisions("posts", created.id)?
+        assert revs.len() == 2u64
+        let restored = restore_revision("posts", created.id, revs[1].id, .Some("usr_1"))?
+        assert restored.title == "Original Draft"
+
+        // Save and read global
+        let saved_g = save_global("site-settings", [
+            loom_wire.FieldValue { name: "site_name", value: "Loom Blood" },
+            loom_wire.FieldValue { name: "tagline", value: "Pure Blood CMS" },
+        ], .Some("usr_1"))?
+        assert loom_wire.field_get_or(saved_g.fields.view_of(), "site_name", "") == "Loom Blood"
+
+        // Upload tiny valid 16x12 PNG header
+        let png: [u8; 24] = [
+            0x89u8, 0x50u8, 0x4Eu8, 0x47u8, 0x0Du8, 0x0Au8, 0x1Au8, 0x0Au8,
+            0x00u8, 0x00u8, 0x00u8, 0x0Du8, 0x49u8, 0x48u8, 0x44u8, 0x52u8,
+            0x00u8, 0x00u8, 0x00u8, 0x10u8, 0x00u8, 0x00u8, 0x00u8, 0x0Cu8,
+        ]
+        let asset = upload_media("Hero Image.PNG", "image/png", png, "A test hero", "editorial", .Some("usr_1"))?
+        assert asset.width == .Some(16i64)
+        assert asset.height == .Some(12i64)
+        assert list_media(.Some("hero"), .None, 20i64)?.len() == 1u64
+        delete_media(asset.id)?
+        assert list_media(.None, .None, 20i64)?.len() == 0u64
+
+        // Create, verify, and revoke API key
+        let (key_dto, plaintext) = create_api_key("Preview Key", ["read:published", "read:drafts"], .Some("usr_1"))?
+        assert plaintext.starts_with("loom_")
+        let verified = verify_api_key(plaintext)?
+        assert verified is .Some(v) && has_scope(v, "read:drafts")
+        revoke_api_key(key_dto.id)?
+        assert verify_api_key(plaintext)? is .None
+    }
+}
