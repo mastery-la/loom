@@ -30,6 +30,7 @@ export BLOOD_CC="/opt/homebrew/opt/llvm/bin/clang"   # macOS Homebrew LLVM
 export BLOOD_WASM_LD="/opt/homebrew/bin/wasm-ld"
 
 pnpm install
+blood pkg fetch  # populates Blood package cache from package.lock
 pnpm build       # compiles loom-cli, emits migrations, builds studio.wasm & worker.wasm, verifies artifacts
 pnpm test        # runs full native Blood test suite against in-memory SQLite
 pnpm dev         # boots local single Cloudflare Worker + D1 + R2 + Images via Alchemy v2
