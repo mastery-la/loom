@@ -2,7 +2,7 @@
 
 A self-hosted **Cloudflare CMS** monorepo template designed to be forked and shipped alongside your website in one TypeScript repository.
 
-Loom weaves together Cloudflare's native primitives with a clean, extensible stack:
+Loom brings together Cloudflare's native primitives with a clean, extensible stack:
 
 - **Infrastructure & Tooling:** [Alchemy](https://alchemy.run) Single Stack monorepo (`alchemy.run.ts`) + **Turborepo** + **Vite+ (`vp`)** (Oxfmt, `@cloudflare/oxlint-config/vite-plus`, Vitest 5, staged hooks) + **pnpm**
 - **Cloudflare Native:** **D1** (SQLite + auto-applied migrations), **R2** (media storage), **Cloudflare Images** (edge transforms + local Sharp emulation), and **Cloudflare Email Service** (`send_email` binding)

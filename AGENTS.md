@@ -38,7 +38,9 @@ Loom is a self-hosted **Cloudflare CMS** monorepo template designed to be forked
    - Always import `@ui-sdk/react` from component sub-paths (`@ui-sdk/react/dialog`, `@ui-sdk/react/select`, `@ui-sdk/react/otp-input`, etc.) — there is no root export.
    - Reference `apps/studio/node_modules/@ui-sdk/react/docs/llms.txt` when adding new primitives.
    - Never hand-roll accessible modals, popups, dropdowns, tabs, switches, OTP inputs, or toasts with raw `<div>`s. Wrap UI SDK primitives in `packages/ui` and reuse them in `apps/studio`.
-   - Maintain the **Warm Editorial Linen & Indigo** design language (`linen-*`, `ink-*`, `indigo-*`, `terracotta-*`, `sage-*`, `ochre-*`, `font-serif` headings, `font-sans` UI, `font-mono` slugs/keys).
+   - Maintain Loom's two-layer visual language:
+     - **Studio (`packages/ui`, `apps/studio`)**: Apple-inspired precision minimalism — neutral canvas (`bg-canvas`, `#f5f5f7`), pure white cards with `border-black/[0.06]`, Apple system labels (`label-primary`, `label-secondary`, `label-tertiary`), system blue (`accent`, `#0071e3`), semantic status (`system-green`, `system-amber`, `system-red`), native SF Pro / Inter system sans (`font-sans`), and translucent frosted-glass sidebars/dialogs. No textile/fabric motif.
+     - **Starter Website (`apps/web`)**: Ultra-minimal NYT × Tumblr typographic canvas — pure white paper (`bg-paper`), crisp black ink (`text-ink-900`), `Newsreader` serif for masthead/headlines/prose, thin `1px` hairlines, zero decorative cards or loud chrome, ready for a fresh coat of paint.
 5. **Alchemy v2 Single Stack + Vite 8 + TanStack Start.**
    - Keep all Cloudflare resources in root `alchemy.run.ts` and anchor every path with `path.resolve(import.meta.dirname, ...)`.
    - Never add `wrangler.jsonc` or `wrangler.toml` to Vite apps (`@cloudflare/vite-plugin@2` errors if legacy Wrangler files exist without `cloudflare.config.ts`).
