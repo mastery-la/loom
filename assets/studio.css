@@ -487,7 +487,29 @@ button, input, textarea, select { font: inherit; color: inherit; }
   animation: lm-pop 160ms var(--ease-out);
 }
 .lm-modal-backdrop--instant .lm-modal { animation: none; }
-.lm-modal-head { padding: 18px 20px 12px; border-bottom: 1px solid var(--border); }
+.lm-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 18px 20px 12px;
+  border-bottom: 1px solid var(--border);
+}
+.lm-modal-close {
+  border: 0;
+  background: var(--bg-subtle);
+  color: var(--label-secondary);
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.lm-modal-close:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .lm-modal-title { margin: 0; font-size: 16px; font-weight: 600; }
 .lm-modal-sub { margin: 4px 0 0; font-size: 12.5px; color: var(--label-secondary); }
 .lm-modal-body { padding: 16px 20px 20px; }

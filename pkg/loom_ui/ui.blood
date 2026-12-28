@@ -246,6 +246,14 @@ pub fn modal<Msg: Copy>(
             v.close()
         }
         v.close()
+        let _ = v.open("button")
+        v.type_attr("button")
+        v.class("lm-modal-close")
+        v.aria_label("Close dialog")
+        let m_close = on_close
+        v.on_click(move m_close)
+        v.text("×")
+        v.close()
         v.close()
     }
     let _ = v.open("div")

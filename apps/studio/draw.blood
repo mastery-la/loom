@@ -381,12 +381,12 @@ priv fn draw_entry_editor(s: StudioState, ci: u32, is_new: bool, mut v: web.View
         }
         v.div { v =>
             v.class("lm-actions")
-            loom_ui.button(mut v, "← ${col.label}", .Ghost, .Sm, false, .Nav(.CollectionList(ci)))
+            v.span { v => v.key("act-back"); loom_ui.button(mut v, "← ${col.label}", .Ghost, .Sm, false, .Nav(.CollectionList(ci))) }
             if !is_new {
-                loom_ui.button(mut v, "Revisions", .Secondary, .Sm, false, .OpenRevisions)
+                v.span { v => v.key("act-rev"); loom_ui.button(mut v, "Revisions", .Secondary, .Sm, false, .OpenRevisions) }
             }
-            loom_ui.button(mut v, if s.editor_saving { "Saving..." } else { "Save" }, .Secondary, .Md, s.editor_saving, .EditorSave)
-            loom_ui.button(mut v, "Save & Publish", .Primary, .Md, s.editor_saving, .EditorSavePublish)
+            v.span { v => v.key("act-save"); loom_ui.button(mut v, if s.editor_saving { "Saving..." } else { "Save" }, .Secondary, .Md, s.editor_saving, .EditorSave) }
+            v.span { v => v.key("act-pub"); loom_ui.button(mut v, "Save & Publish", .Primary, .Md, s.editor_saving, .EditorSavePublish) }
         }
     }
 
