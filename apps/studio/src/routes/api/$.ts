@@ -13,7 +13,48 @@ const FORWARDED_REQUEST_HEADERS = [
   "x-requested-with",
 ];
 
-function getUpstreamApiUrl(): string {
+interface ServiceFetcher {
+  readonly fetch: (input: Request) => Promise<Response>;
+}
+
+function isServiceFetcher(value: unknown): value is ServiceFetcher {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "fetch" in value &&
+    typeof value.fetch === "function"
+  );
+}
+
+interface CloudflareRuntimeBindings {
+  readonly apiBinding: ServiceFetcher | null;
+  readonly apiUrl: string | null;
+}
+
+async function readCloudflareBindings(): Promise<CloudflareRuntimeBindings> {
+  try {
+    const mod: unknown = await import("cloudflare:workers");
+    if (typeof mod === "object" && mod !== null && "env" in mod) {
+      const workerEnv: unknown = mod.env;
+      if (typeof workerEnv === "object" && workerEnv !== null) {
+        const apiBinding =
+          "API" in workerEnv && isServiceFetcher(workerEnv.API) ? workerEnv.API : null;
+        const apiUrl =
+          "LOOM_API_URL" in workerEnv &&
+          typeof workerEnv.LOOM_API_URL === "string" &&
+          workerEnv.LOOM_API_URL.trim() !== ""
+            ? workerEnv.LOOM_API_URL.trim().replace(/\/+$/, "")
+            : null;
+        return { apiBinding, apiUrl };
+      }
+    }
+  } catch {
+    // Non-Cloudflare runtime fallback
+  }
+  return { apiBinding: null, apiUrl: null };
+}
+
+function getFallbackUpstreamApiUrl(): string {
   const fromEnv =
     (typeof process !== "undefined" ? process.env?.LOOM_API_URL : undefined) ||
     import.meta.env.VITE_LOOM_API_URL;
@@ -35,7 +76,8 @@ async function proxyToLoomApi(request: Request): Promise<Response> {
     return Response.json({ error: "Cross-origin request rejected." }, { status: 403 });
   }
 
-  const upstreamBase = getUpstreamApiUrl();
+  const { apiBinding, apiUrl } = await readCloudflareBindings();
+  const upstreamBase = apiUrl ?? getFallbackUpstreamApiUrl();
   const targetUrl = new URL(`${incomingUrl.pathname}${incomingUrl.search}`, upstreamBase);
 
   const headers = new Headers();
@@ -50,12 +92,17 @@ async function proxyToLoomApi(request: Request): Promise<Response> {
   headers.set("x-forwarded-proto", incomingUrl.protocol.replace(":", ""));
 
   const hasBody = request.method !== "GET" && request.method !== "HEAD";
-  const upstreamResponse = await fetch(targetUrl.toString(), {
+  const upstreamRequest = new Request(targetUrl.toString(), {
     method: request.method,
     headers,
     body: hasBody ? request.body : undefined,
     redirect: "manual",
   });
+
+  // Use Cloudflare Service Binding when available (avoids Error 1042 on *.workers.dev)
+  const upstreamResponse = apiBinding
+    ? await apiBinding.fetch(upstreamRequest)
+    : await fetch(upstreamRequest);
 
   const responseHeaders = new Headers(upstreamResponse.headers);
   responseHeaders.delete("content-encoding");

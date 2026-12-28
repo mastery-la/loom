@@ -101,6 +101,7 @@ export default Stack(
         lockfile: true,
       },
       env: {
+        API: api,
         LOOM_API_URL: apiUrl,
         VITE_LOOM_API_URL: apiUrl,
         VITE_LOOM_STUDIO_URL: studioDomain
@@ -125,6 +126,7 @@ export default Stack(
         lockfile: true,
       },
       env: {
+        API: api,
         LOOM_API_URL: apiUrl,
         VITE_LOOM_API_URL: apiUrl,
         VITE_LOOM_WEB_URL: webUrl,

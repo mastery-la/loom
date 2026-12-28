@@ -2,6 +2,52 @@ import { createLoomClient } from "@loom/client";
 
 import type { AppLoomConfig } from "@loom/schema";
 
+interface ServiceFetcher {
+  readonly fetch: (input: Request) => Promise<Response>;
+}
+
+function isServiceFetcher(value: unknown): value is ServiceFetcher {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "fetch" in value &&
+    typeof value.fetch === "function"
+  );
+}
+
+async function getServerApiBinding(): Promise<ServiceFetcher | null> {
+  if (!import.meta.env.SSR) {
+    return null;
+  }
+  try {
+    const mod: unknown = await import("cloudflare:workers");
+    if (typeof mod === "object" && mod !== null && "env" in mod) {
+      const workerEnv: unknown = mod.env;
+      if (
+        typeof workerEnv === "object" &&
+        workerEnv !== null &&
+        "API" in workerEnv &&
+        isServiceFetcher(workerEnv.API)
+      ) {
+        return workerEnv.API;
+      }
+    }
+  } catch {
+    // Non-Cloudflare runtime fallback
+  }
+  return null;
+}
+
+const serverAwareFetch: typeof globalThis.fetch = async (input, init) => {
+  if (import.meta.env.SSR) {
+    const binding = await getServerApiBinding();
+    if (binding) {
+      return binding.fetch(new Request(input, init));
+    }
+  }
+  return globalThis.fetch(input, init);
+};
+
 export function getApiUrl(): string {
   const fromEnv =
     (typeof process !== "undefined" ? process.env?.LOOM_API_URL : undefined) ||
@@ -23,6 +69,7 @@ export function getStudioUrl(): string | null {
 export function getLoomClient() {
   return createLoomClient<AppLoomConfig>({
     baseUrl: getApiUrl(),
+    fetch: serverAwareFetch,
   });
 }
 
