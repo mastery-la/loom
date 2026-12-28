@@ -1,29 +1,41 @@
 ---
 name: loom-cloudflare-stack
-description: Manage Cloudflare resources, TanStack Start apps, and Drizzle v1 D1 migrations in Loom's Alchemy v2 Single Stack monorepo.
+description: Manage Cloudflare resources, the single Blood WASM Worker, JSPI host bridge, and D1 SQLite migrations in Loom's Alchemy v2 stack.
 ---
 
-# Alchemy v2 Single Stack & Cloudflare Operations
+# Alchemy v2 Single-Worker Blood Stack & Cloudflare Operations
 
 ## Single Stack Rules (`alchemy.run.ts`)
 
-- All Cloudflare resources (D1, R2, Images, Email, KV, Queues, Workers, Vite websites) live in root `alchemy.run.ts`.
+- All Cloudflare resources (D1 `LoomDb`, R2 `LoomMedia`, Images `IMAGES`, Email `LoomEmail`, and the single prebuilt Worker `Loom`) live in root `alchemy.run.ts`.
 - Anchor every path with `path.resolve(import.meta.dirname, ...)` — never rely on `process.cwd()`.
-- Pass in-memory outputs (`api.url.as<string>()`) directly to downstream Vite apps (`LoomStudio`, `LoomWeb`) via `env`.
-- Include sibling workspace package globs in `memo.include` (with `lockfile: true`) whenever a Vite app imports workspace packages.
+- Keep `Worker("Loom", { main: ".../dist/worker/worker.mjs", bundle: false, assets: { directory: ".../dist/public", runWorkerFirst: false } })` so static assets (`/assets/studio.wasm`, `/assets/studio.css`, `/assets/web.css`, `/assets/blood-dom.min.js`, `/assets/loom-upload.js`) are served directly by Cloudflare Edge Assets while dynamic routes hit `worker.wasm`.
+- Keep `Output.interpolate` when composing derived URLs (e.g. `Output.interpolate\`${loom.url}/studio\``).
 
-## Adding a Drizzle Table or Column
+## Host JSPI Bridge (`host/worker.mjs`)
 
-1. Edit `packages/db/src/schema.ts`.
-2. Generate a Drizzle v1 folder migration:
+- Never share a single `WebAssembly.Instance` concurrently across suspended JSPI calls. Always acquire/release through the bounded WASM instance pool in `host/worker.mjs` and discard poisoned instances if a trap occurs.
+- Production cryptography (`loom_auth.Crypto`) MUST execute via Cloudflare Workers' native WebCrypto (`crypto.subtle` / `crypto.getRandomValues`) in `host/worker.mjs` — never swap in unaudited Blood `std.crypto` / `pkg/crypto` / `pkg/jwt`.
+
+## Updating D1 Schema & Migrations
+
+1. Edit `@derive(sql.Table)` models in `pkg/loom_schema/models.blood` and DDL in `pkg/loom_schema/active_record.blood`.
+2. Regenerate migrations:
    ```bash
-   pnpm db:generate
+   pnpm migrate
    ```
-3. Verify a new `packages/db/migrations/<timestamp>_<name>/migration.sql` folder was created (never a `meta/_journal.json` file).
-4. Restart `pnpm dev` (or run `pnpm deploy`) — Alchemy applies pending migrations automatically via `__alchemy_migrations`.
+3. Keep `migrations/` forward-only once deployed to production D1 (`__alchemy_migrations` tracks applied SQL files).
+4. Run `pnpm build` (compiles `loom-cli`, emits migrations, stages assets, compiles `studio.wasm` and `worker.wasm`, and runs `loom-cli verify`).
 
-## Adding Another TanStack Start App
+## Build & Deploy Commands
 
-1. Scaffold under `apps/<name>` with `vite.config.ts` using `cloudflare({ viteEnvironment: { name: "ssr" } })`, `tanstackStart()`, `tailwindcss()`, `viteReact()`.
-2. Do **not** add `wrangler.jsonc` or `wrangler.toml` (`@cloudflare/vite-plugin@2` rejects them).
-3. Register `Cloudflare.Website.Vite("MyApp", { rootDir: path.resolve(import.meta.dirname, "apps/<name>"), ... })` in `alchemy.run.ts`.
+```bash
+export PATH="$HOME/.blood/bin:$PATH"
+export BLOOD_CC="/opt/homebrew/opt/llvm/bin/clang"
+export BLOOD_WASM_LD="/opt/homebrew/bin/wasm-ld"
+
+blood check && blood lint && blood test
+pnpm build
+pnpm dev          # local single Worker + D1 + R2 + Images + Email
+pnpm deploy:prod  # deploys to Cloudflare prod with remote Alchemy state
+```
