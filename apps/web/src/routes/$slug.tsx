@@ -22,47 +22,55 @@ function DynamicCmsPage() {
   if (!page) {
     return (
       <div className="space-y-4 py-16 text-center">
-        <h1 className="text-ink-950 font-serif text-3xl font-semibold">Page not found</h1>
+        <h1 className="text-ink-900 font-serif text-3xl font-normal">Page not found</h1>
         <p className="text-ink-500 text-sm">
-          Create and publish a page with this slug inside Loom Studio to see it here.
+          Publish a page with this slug in Loom Studio to display it here.
         </p>
-        <Link to="/" className="inline-block text-sm font-semibold text-indigo-600">
-          ← Return Home
+        <Link
+          to="/"
+          className="text-ink-600 hover:text-ink-900 inline-block text-xs tracking-[0.1em] uppercase"
+        >
+          ← Home
         </Link>
       </div>
     );
   }
 
   return (
-    <article className="mx-auto max-w-2xl space-y-8">
-      <header className="border-linen-200 space-y-3 border-b pb-8">
+    <article className="space-y-9">
+      <header className="border-rule space-y-3 border-b pb-8">
         {page.data.eyebrow ? (
-          <p className="text-xs font-semibold tracking-widest text-indigo-600 uppercase">
+          <p className="text-ink-500 text-[11px] font-medium tracking-[0.12em] uppercase">
             {page.data.eyebrow}
           </p>
         ) : null}
-        <h1 className="text-ink-950 font-serif text-4xl font-semibold tracking-tight">
+        <h1 className="text-ink-900 font-serif text-3xl leading-[1.12] font-normal tracking-[-0.025em] sm:text-[2.5rem]">
           {page.data.title}
         </h1>
         {page.data.summary ? (
-          <p className="text-ink-500 text-lg leading-relaxed">{page.data.summary}</p>
+          <p className="text-ink-600 font-serif text-xl leading-[1.55] italic">
+            {page.data.summary}
+          </p>
         ) : null}
       </header>
 
       {page.data.heroImage ? (
-        <div className="border-linen-200 bg-linen-100 overflow-hidden rounded-2xl border">
+        <figure className="space-y-2">
           <img
             src={loom.media.url(page.data.heroImage, { width: 1200, format: "auto" })}
             alt={page.data.heroImage.alt ?? page.data.title}
             className="w-full object-cover"
           />
-        </div>
+          {page.data.heroImage.alt ? (
+            <figcaption className="text-ink-500 text-xs">{page.data.heroImage.alt}</figcaption>
+          ) : null}
+        </figure>
       ) : null}
 
       <div
-        className="text-ink-700 text-base leading-8"
+        className="text-ink-700 font-serif text-[1.125rem] leading-[1.8]"
         dangerouslySetInnerHTML={{
-          __html: `<p class="leading-8 text-ink-700">${renderMarkdownHtml(page.data.body)}</p>`,
+          __html: `<p class="font-serif text-[1.125rem] leading-[1.8] text-ink-700">${renderMarkdownHtml(page.data.body)}</p>`,
         }}
       />
     </article>

@@ -1,6 +1,6 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
 
-import { getLoomClient } from "../lib/loom.ts";
+import { formatEditorialDate, getLoomClient } from "../lib/loom.ts";
 
 export const Route = createFileRoute("/journal/")({
   loader: async () => {
@@ -19,48 +19,44 @@ function JournalIndexPage() {
   const { posts } = Route.useLoaderData();
 
   return (
-    <div className="space-y-8">
-      <div className="border-linen-200 space-y-2 border-b pb-6">
-        <p className="text-xs font-semibold tracking-widest text-indigo-600 uppercase">Journal</p>
-        <h1 className="text-ink-950 font-serif text-4xl font-semibold">Stories & Field Notes</h1>
-        <p className="text-ink-500 max-w-xl text-sm">
-          Published articles fetched directly from Loom’s Delivery API with full TypeScript types
-          from <code className="font-mono">@loom/schema</code>.
-        </p>
-      </div>
+    <div className="space-y-10">
+      <header className="border-rule space-y-2 border-b pb-6">
+        <p className="text-ink-500 text-[11px] font-medium tracking-[0.12em] uppercase">Archive</p>
+        <h1 className="text-ink-900 font-serif text-3xl font-normal tracking-[-0.025em]">
+          Journal
+        </h1>
+      </header>
 
       {posts.length === 0 ? (
-        <p className="text-ink-500 text-sm">No published posts yet.</p>
+        <p className="text-ink-500 font-serif text-base italic">No published posts yet.</p>
       ) : (
-        <div className="divide-linen-200 divide-y">
+        <div className="divide-rule divide-y">
           {posts.map((post) => (
-            <article key={post.id} className="py-7">
+            <article key={post.id} className="py-8 first:pt-0">
               <Link
                 to="/journal/$slug"
                 params={{ slug: post.slug }}
-                className="group block space-y-2"
+                className="group block space-y-2.5"
               >
-                <div className="text-ink-500 flex items-center gap-2 text-xs">
-                  <span className="font-semibold text-indigo-600 uppercase">
-                    {post.data.category ?? "editorial"}
-                  </span>
-                  {post.data.publishedDate ? (
+                <div className="text-ink-500 flex flex-wrap items-center gap-2 text-[11px] tracking-[0.12em] uppercase">
+                  <span>{post.data.category ?? "Journal"}</span>
+                  {formatEditorialDate(post.data.publishedDate) ? (
                     <>
-                      <span>·</span>
-                      <span>{post.data.publishedDate}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{formatEditorialDate(post.data.publishedDate)}</span>
                     </>
                   ) : null}
                   {post.data.readingTime ? (
                     <>
-                      <span>·</span>
+                      <span aria-hidden="true">·</span>
                       <span>{post.data.readingTime} min read</span>
                     </>
                   ) : null}
                 </div>
-                <h2 className="text-ink-950 font-serif text-2xl font-semibold group-hover:text-indigo-600">
+                <h2 className="text-ink-900 decoration-ink-900/35 font-serif text-2xl leading-[1.2] font-normal tracking-[-0.02em] underline-offset-4 group-hover:underline">
                   {post.data.title}
                 </h2>
-                <p className="text-ink-500 max-w-2xl text-sm leading-relaxed">
+                <p className="text-ink-600 font-serif text-base leading-[1.68]">
                   {post.data.excerpt}
                 </p>
               </Link>

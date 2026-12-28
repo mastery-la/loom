@@ -20,6 +20,21 @@ export function getLoomClient() {
   });
 }
 
+export function formatEditorialDate(value?: string | null): string | null {
+  if (!value) {
+    return null;
+  }
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) {
+    return value;
+  }
+  return parsed.toLocaleDateString("en-US", {
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+  });
+}
+
 export function renderMarkdownHtml(markdown: string): string {
   return markdown
     .replaceAll("&", "&amp;")
@@ -27,26 +42,29 @@ export function renderMarkdownHtml(markdown: string): string {
     .replaceAll(">", "&gt;")
     .replaceAll(
       /^### (.+)$/gm,
-      '<h3 class="mt-8 mb-3 font-serif text-xl font-semibold text-ink-950">$1</h3>',
+      '<h3 class="mt-9 mb-3 font-serif text-xl font-medium tracking-[-0.015em] text-ink-900">$1</h3>',
     )
     .replaceAll(
       /^## (.+)$/gm,
-      '<h2 class="mt-10 mb-3 font-serif text-2xl font-semibold text-ink-950">$1</h2>',
+      '<h2 class="mt-11 mb-3 font-serif text-2xl font-medium tracking-[-0.02em] text-ink-900">$1</h2>',
     )
     .replaceAll(
       /^# (.+)$/gm,
-      '<h1 class="mt-10 mb-4 font-serif text-3xl font-semibold text-ink-950">$1</h1>',
+      '<h1 class="mt-12 mb-4 font-serif text-3xl font-medium tracking-[-0.025em] text-ink-900">$1</h1>',
     )
     .replaceAll(
       /^> (.+)$/gm,
-      '<blockquote class="my-6 border-l-2 border-indigo-600/50 pl-4 font-serif text-lg text-ink-700 italic">$1</blockquote>',
+      '<blockquote class="my-7 border-l border-ink-900 pl-5 font-serif text-[1.1875rem] leading-8 text-ink-700 italic">$1</blockquote>',
     )
-    .replaceAll(/\*\*(.+?)\*\*/g, '<strong class="font-semibold text-ink-950">$1</strong>')
+    .replaceAll(/\*\*(.+?)\*\*/g, '<strong class="font-semibold text-ink-900">$1</strong>')
     .replaceAll(/\*(.+?)\*/g, '<em class="italic">$1</em>')
     .replaceAll(
       /`([^`]+)`/g,
-      '<code class="rounded bg-linen-200 px-1.5 py-0.5 font-mono text-xs text-indigo-700">$1</code>',
+      '<code class="bg-wash px-1.5 py-0.5 font-mono text-[0.82em] text-ink-900">$1</code>',
     )
-    .replaceAll(/^- (.+)$/gm, '<li class="ml-5 list-disc leading-relaxed">$1</li>')
-    .replaceAll("\n\n", '</p><p class="mt-4 leading-8 text-ink-700">');
+    .replaceAll(/^- (.+)$/gm, '<li class="ml-5 list-disc leading-[1.8]">$1</li>')
+    .replaceAll(
+      "\n\n",
+      '</p><p class="mt-5 font-serif text-[1.125rem] leading-[1.8] text-ink-700">',
+    );
 }
