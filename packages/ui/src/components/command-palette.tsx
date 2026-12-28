@@ -49,7 +49,7 @@ export function CommandPalette({
     <Dialog open={open} onOpenChange={(next) => setOpen(next)}>
       <DialogTrigger
         shortcut="mod+k"
-        className="text-label-secondary hover:text-label-primary focus-visible:outline-accent flex h-8.5 w-full cursor-pointer items-center justify-between gap-2 rounded-[9px] bg-black/[0.05] px-2.5 text-[13px] transition-[background-color,color] duration-150 hover:bg-black/[0.075] focus-visible:outline-2 focus-visible:outline-offset-2 active:scale-[0.985] motion-reduce:active:scale-100"
+        className="text-label-secondary hover:text-label-primary focus-visible:outline-accent flex h-8.5 w-full cursor-pointer items-center justify-between gap-2 rounded-[9px] border-0 bg-black/[0.05] px-2.5 text-[13px] font-normal transition-[background-color,color] duration-150 hover:bg-black/[0.075] focus-visible:outline-2 focus-visible:outline-offset-2 active:scale-[0.985] motion-reduce:active:scale-100"
       >
         <span className="inline-flex items-center gap-2 truncate">
           <SearchIcon className="text-label-tertiary h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -58,9 +58,10 @@ export function CommandPalette({
         <Kbd>⌘&nbsp;K</Kbd>
       </DialogTrigger>
       <DialogBackdrop data-instant="" />
-      <DialogContent data-instant="" className="w-[min(92vw,34rem)] overflow-hidden p-0">
+      <DialogContent data-instant="" className="w-[min(92vw,34rem)] gap-0 overflow-hidden p-0">
         <DialogTitle className="sr-only">Command palette</DialogTitle>
         <Command
+          className="w-full rounded-none border-0 bg-transparent"
           onAction={(value) => {
             for (const group of groups) {
               const found = group.actions.find((action) => action.id === value);
@@ -78,12 +79,12 @@ export function CommandPalette({
               aria-label="Search Loom Studio commands"
               placeholder={placeholder}
               spellCheck={false}
-              className="text-label-primary placeholder:text-label-tertiary w-full bg-transparent text-[15px] focus:outline-none"
+              className="text-label-primary placeholder:text-label-tertiary h-auto w-full border-0 bg-transparent px-0 text-[15px] focus:outline-none"
             />
             <Kbd>Esc</Kbd>
           </div>
 
-          <CommandEmpty className="text-label-secondary py-10 text-center text-sm">
+          <CommandEmpty className="text-label-secondary py-10 text-center text-sm empty:hidden">
             No matching results.
           </CommandEmpty>
 

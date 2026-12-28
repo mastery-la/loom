@@ -62,7 +62,7 @@ export function ModalDialog({
           </div>
           <DialogClose
             aria-label="Close dialog"
-            className="text-label-secondary hover:text-label-primary focus-visible:outline-accent cursor-pointer rounded-full bg-black/[0.05] p-1.5 transition-[background-color,color,transform] duration-150 hover:bg-black/[0.09] focus-visible:outline-2 focus-visible:outline-offset-2 active:scale-[0.95] motion-reduce:active:scale-100"
+            className="text-label-secondary hover:text-label-primary focus-visible:outline-accent inline-flex h-7 w-7 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-black/[0.06] p-0 transition-[background-color,color,transform] duration-150 hover:bg-black/[0.1] focus-visible:outline-2 focus-visible:outline-offset-2 active:scale-[0.94] motion-reduce:active:scale-100"
           >
             <XIcon className="h-3.5 w-3.5" aria-hidden="true" />
           </DialogClose>
