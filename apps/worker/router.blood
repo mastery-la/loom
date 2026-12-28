@@ -16,6 +16,7 @@ pub struct HttpRequest {
     pub origin: Option<str>
     pub sec_fetch_site: Option<str>
     pub auth_header: Option<str>
+    pub if_none_match: Option<str>
     pub content_type: str
     pub upload_filename: str
     pub upload_folder: str
@@ -55,6 +56,7 @@ priv fn decode_request(raw: [u8]) -> HttpRequest fails { sql.Error } {
     let origin = opt_if_nonempty(read_str_lp(raw, mut pos)?)
     let sec_fetch_site = opt_if_nonempty(read_str_lp(raw, mut pos)?)
     let auth_header = opt_if_nonempty(read_str_lp(raw, mut pos)?)
+    let if_none_match = opt_if_nonempty(read_str_lp(raw, mut pos)?)
     let content_type = read_str_lp(raw, mut pos)?
     let upload_filename = read_str_lp(raw, mut pos)?
     let upload_folder = read_str_lp(raw, mut pos)?
@@ -63,7 +65,7 @@ priv fn decode_request(raw: [u8]) -> HttpRequest fails { sql.Error } {
     if pos + body_len > raw.len() { fail sql.Error.Decode }
     let body = raw[pos..(pos + body_len)].to_vec()
     HttpRequest {
-        method, path, query, host, cookie, origin, sec_fetch_site, auth_header,
+        method, path, query, host, cookie, origin, sec_fetch_site, auth_header, if_none_match,
         content_type, upload_filename, upload_folder, upload_alt, body: move body,
     }
 }
@@ -96,6 +98,37 @@ priv fn encode_reply(r: WorkerReply) -> Vec<u8> {
     std.bytes.Bytes.into_vec(move b)
 }
 
+@overflow(wrap)
+priv fn etag_step(h: u64, b: u8) -> u64 {
+    (h ^ b.to_u64()) * 1099511628211u64
+}
+
+priv fn compute_etag(body: [u8]) -> str {
+    let h: u64 = 14695981039346656037u64
+    for i in 0u64..body.len() { h = etag_step(h, body[i]) }
+    let hex = "0123456789abcdef"
+    let out = std.bytes.Bytes.with_capacity(22u64)
+    out.push_str("W/\"")
+    for shift in 0u64..16u64 {
+        let nib = ((h >> ((15u64 - shift) * 4u64)) & 0x0fu64)
+        out.push_byte(hex.byte(nib))
+    }
+    out.push_byte('"')
+    std.text.from_utf8_lossy(out.view_of())
+}
+
+priv fn etag_matches(req_inm: Option<str>, etag: str) -> bool {
+    let .Some(raw) = req_inm else { return false }
+    let trimmed = raw.trim()
+    trimmed == etag || trimmed == "*"
+}
+
+priv fn base_url_for(req: HttpRequest) -> str {
+    let h = req.host.trim()
+    if h.is_empty() { return "http://localhost:1337" }
+    if h.starts_with("localhost") || h.starts_with("127.0.0.1") { "http://$h" } else { "https://$h" }
+}
+
 priv fn reply_html(status: u16, html: str) -> WorkerReply {
     WorkerReply.Normal {
         status
@@ -107,16 +140,96 @@ priv fn reply_html(status: u16, html: str) -> WorkerReply {
     }
 }
 
+priv fn reply_html_cached(req: HttpRequest, status: u16, html: str) -> WorkerReply {
+    let bytes = std.bytes.of_str(html)
+    if status == 200u16 && req.method == "GET" {
+        let etag = compute_etag(bytes.view_of())
+        if etag_matches(req.if_none_match, etag) {
+            return WorkerReply.Normal {
+                status: 304u16
+                headers: [
+                    HttpHeader { name: "etag", value: etag },
+                    HttpHeader { name: "cache-control", value: "public, max-age=0, must-revalidate" },
+                ]
+                body: []
+            }
+        }
+        return WorkerReply.Normal {
+            status
+            headers: [
+                HttpHeader { name: "content-type", value: "text/html; charset=utf-8" },
+                HttpHeader { name: "etag", value: etag },
+                HttpHeader { name: "cache-control", value: "public, max-age=0, must-revalidate" },
+            ]
+            body: move bytes
+        }
+    }
+    reply_html(status, html)
+}
+
+priv fn reply_text_cached(req: HttpRequest, content_type: str, text: str) -> WorkerReply {
+    let bytes = std.bytes.of_str(text)
+    let etag = compute_etag(bytes.view_of())
+    if req.method == "GET" && etag_matches(req.if_none_match, etag) {
+        return WorkerReply.Normal {
+            status: 304u16
+            headers: [
+                HttpHeader { name: "etag", value: etag },
+                HttpHeader { name: "cache-control", value: "public, max-age=0, must-revalidate" },
+            ]
+            body: []
+        }
+    }
+    WorkerReply.Normal {
+        status: 200u16
+        headers: [
+            HttpHeader { name: "content-type", value: content_type.clone() },
+            HttpHeader { name: "etag", value: etag },
+            HttpHeader { name: "cache-control", value: "public, max-age=0, must-revalidate" },
+            HttpHeader { name: "access-control-allow-origin", value: "*" },
+        ]
+        body: move bytes
+    }
+}
+
 priv fn reply_json(status: u16, json: str, public_cors: bool) -> WorkerReply {
     let hdrs: Vec<HttpHeader> = [
         HttpHeader { name: "content-type", value: "application/json; charset=utf-8" },
     ]
     if public_cors {
         hdrs.push(HttpHeader { name: "access-control-allow-origin", value: "*" })
-        hdrs.push(HttpHeader { name: "access-control-allow-methods", value: "GET, OPTIONS" })
+        hdrs.push(HttpHeader { name: "access-control-allow-methods", value: "GET, POST, OPTIONS" })
         hdrs.push(HttpHeader { name: "access-control-allow-headers", value: "Authorization, Content-Type" })
     }
     WorkerReply.Normal { status, headers: move hdrs, body: std.bytes.of_str(json) }
+}
+
+priv fn reply_json_cached(req: HttpRequest, json: str) -> WorkerReply {
+    let bytes = std.bytes.of_str(json)
+    let etag = compute_etag(bytes.view_of())
+    if req.method == "GET" && etag_matches(req.if_none_match, etag) {
+        return WorkerReply.Normal {
+            status: 304u16
+            headers: [
+                HttpHeader { name: "etag", value: etag },
+                HttpHeader { name: "cache-control", value: "public, max-age=0, must-revalidate" },
+                HttpHeader { name: "access-control-allow-origin", value: "*" },
+            ]
+            body: []
+        }
+    }
+    WorkerReply.Normal {
+        status: 200u16
+        headers: [
+            HttpHeader { name: "content-type", value: "application/json; charset=utf-8" },
+            HttpHeader { name: "etag", value: etag },
+            HttpHeader { name: "cache-control", value: "public, max-age=0, must-revalidate" },
+            HttpHeader { name: "access-control-allow-origin", value: "*" },
+            HttpHeader { name: "access-control-allow-methods", value: "GET, POST, OPTIONS" },
+            HttpHeader { name: "access-control-allow-headers", value: "Authorization, Content-Type" },
+        ]
+        body: move bytes
+    }
 }
 
 priv fn reply_wire(status: u16, res: loom_wire.StudioRes, extra_cookie: Option<str>) -> WorkerReply {
@@ -316,13 +429,25 @@ priv fn handle_rpc(req: HttpRequest) -> WorkerReply needs { CfHost, sql.Db, loom
 // ── Multipart Media Upload (`/api/admin/media`) ─────────────────────────────
 
 priv fn handle_media_upload(req: HttpRequest) -> WorkerReply needs { CfHost, sql.Db, loom_cms.MediaStore, loom_auth.Crypto, loom_auth.WallClock } {
-    if !loom_auth.check_same_origin(req.origin, req.host, req.sec_fetch_site) {
-        return reply_json(403u16, "{\"error\":\"Cross-origin upload rejected.\"}", false)
-    }
-    let cfg = load_auth_config()
-    let user_res = try loom_auth.require_user(cfg, req.cookie)
-    let .Ok(user) = user_res else {
-        return reply_json(401u16, "{\"error\":\"Unauthorized\"}", false)
+    let actor_opt: Option<str> = if bearer_token(req.auth_header) is .Some(tok) {
+        let key_res = try loom_cms.verify_api_key(tok)
+        let .Ok(.Some(key)) = key_res else {
+            return reply_json(401u16, "{\"error\":\"Invalid or revoked API key.\"}", false)
+        }
+        if !loom_cms.has_scope(key, "media:write") {
+            return reply_json(403u16, "{\"error\":\"API key lacks 'media:write' scope.\"}", false)
+        }
+        .Some("agent:${key.id}")
+    } else {
+        if !loom_auth.check_same_origin(req.origin, req.host, req.sec_fetch_site) {
+            return reply_json(403u16, "{\"error\":\"Cross-origin upload rejected.\"}", false)
+        }
+        let config = load_auth_config()
+        let user_res = try loom_auth.require_user(config, req.cookie)
+        let .Ok(user) = user_res else {
+            return reply_json(401u16, "{\"error\":\"Unauthorized\"}", false)
+        }
+        .Some(user.id)
     }
     let up = try loom_cms.upload_media(
         req.upload_filename,
@@ -330,12 +455,53 @@ priv fn handle_media_upload(req: HttpRequest) -> WorkerReply needs { CfHost, sql
         req.body.view_of(),
         req.upload_alt,
         req.upload_folder,
-        .Some(user.id),
+        actor_opt,
     )
     match up {
         .Ok(asset) => reply_json(201u16, "{\"asset\":${std.json.encode(asset)}}", false),
         .Err(e) => reply_json(e.status_code(), "{\"error\":\"${e.message()}\"}", false),
     }
+}
+
+// ── Agent MCP Endpoint (`POST /api/mcp`) ────────────────────────────────────
+
+priv fn handle_mcp(req: HttpRequest) -> WorkerReply needs { sql.Db, loom_auth.Crypto, loom_auth.WallClock } {
+    if req.method == "OPTIONS" {
+        return reply_json(204u16, "", true)
+    }
+    if req.method != "POST" {
+        return reply_json(405u16, "{\"error\":\"Use POST for /api/mcp (MCP Streamable HTTP).\"}", true)
+    }
+    let .Some(tok) = bearer_token(req.auth_header) else {
+        return reply_json(401u16, "{\"error\":\"Bearer API key required for /api/mcp.\"}", true)
+    }
+    let key_res = try loom_cms.verify_api_key(tok)
+    let .Ok(.Some(key)) = key_res else {
+        return reply_json(401u16, "{\"error\":\"Invalid or revoked API key.\"}", true)
+    }
+    let body_str = std.text.from_utf8_lossy(req.body.view_of())
+    let mcp = loom_agent.handle_mcp_request(body_str, key)
+    reply_json(mcp.status, mcp.body, true)
+}
+
+// ── Dynamic Sitemap (`/sitemap.xml`) ────────────────────────────────────────
+
+priv fn render_sitemap(base_url: str) -> str needs { sql.Db, loom_auth.WallClock } fails { loom_cms.CmsError } {
+    let _ = loom_cms.seed_if_empty()?
+    let posts = try { loom_schema.Post.list_filtered(.Some("published"), .None, 200i64, 0i64)? } catch { e => fail loom_cms.from_orm(e) }
+    let pages = try { loom_schema.Page.list_filtered(.Some("published"), .None, 200i64, 0i64)? } catch { e => fail loom_cms.from_orm(e) }
+    let b = std.bytes.Bytes.with_capacity(1024u64)
+    b.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n")
+    b.push_str("  <url><loc>$base_url/</loc></url>\n")
+    b.push_str("  <url><loc>$base_url/journal</loc></url>\n")
+    for i in 0u64..pages.len() {
+        b.push_str("  <url><loc>$base_url/${pages[i].slug}</loc><lastmod>${pages[i].updated_at}</lastmod></url>\n")
+    }
+    for i in 0u64..posts.len() {
+        b.push_str("  <url><loc>$base_url/journal/${posts[i].slug}</loc><lastmod>${posts[i].updated_at}</lastmod></url>\n")
+    }
+    b.push_str("</urlset>\n")
+    std.text.from_utf8_lossy(b.view_of())
 }
 
 // ── Public Content Delivery API (`/api/content/*`, `/api/globals/*`) ────────
@@ -382,17 +548,27 @@ priv fn handle_delivery(req: HttpRequest) -> WorkerReply needs { sql.Db, loom_au
                 } else {
                     .Some("published")
                 }
-                let search = opt_if_nonempty(q.get("search") ?? "")
+                let search = opt_if_nonempty(q.get("search") ?? (q.get("q") ?? ""))
+                let field = opt_if_nonempty(q.get("field") ?? "")
+                let val = opt_if_nonempty(q.get("value") ?? "")
                 let limit = std.num.parse_i64(q.get("limit") ?? "50") ?? 50i64
                 let offset = std.num.parse_i64(q.get("offset") ?? "0") ?? 0i64
-                let (entries, total) = loom_cms.list_entries(col, status, search, limit, offset)?
+                let (entries, total) = loom_cms.list_entries_filtered(loom_cms.EntryQuery {
+                    collection: col
+                    status
+                    search
+                    field
+                    value: val
+                    limit
+                    offset
+                })?
                 "{\"entries\":${std.json.encode(entries)},\"total\":$total}"
             }
         }
     }
 
     match out {
-        .Ok(body) => reply_json(200u16, body, true),
+        .Ok(body) => reply_json_cached(req, body),
         .Err(e) => reply_json(e.status_code(), "{\"error\":\"${e.message()}\"}", true),
     }
 }
@@ -466,7 +642,7 @@ priv fn handle_public_web(req: HttpRequest) -> WorkerReply needs { sql.Db, loom_
     }
 
     match rendered {
-        .Ok((status, html)) => reply_html(status, html),
+        .Ok((status, html)) => reply_html_cached(req, status, html),
         .Err(e) => reply_html(500u16, "<h1>Error</h1><p>${e.message()}</p>"),
     }
 }
@@ -476,6 +652,31 @@ priv fn handle_public_web(req: HttpRequest) -> WorkerReply needs { sql.Db, loom_
 priv fn route_request(req: HttpRequest) -> WorkerReply needs { CfHost, sql.Db, loom_cms.MediaStore, loom_auth.Crypto, loom_auth.EmailSender, loom_auth.WallClock } {
     if req.path == "/api/health" {
         return reply_json(200u16, "{\"ok\":true,\"runtime\":\"blood-wasm32-jspi\",\"worker\":\"single\"}", true)
+    }
+    if req.path == "/api/schema" {
+        if req.method == "OPTIONS" { return reply_json(204u16, "", true) }
+        return reply_json_cached(req, std.json.encode(loom_schema.schema_manifest()))
+    }
+    if req.path == "/api/mcp" {
+        return handle_mcp(req)
+    }
+    if req.path == "/.well-known/loom-agent.json" {
+        if req.method == "OPTIONS" { return reply_json(204u16, "", true) }
+        return reply_json_cached(req, loom_agent.render_well_known(base_url_for(req)))
+    }
+    if req.path == "/llms.txt" {
+        let llms_res = try loom_agent.render_llms_txt(base_url_for(req))
+        match llms_res {
+            .Ok(txt) => return reply_text_cached(req, "text/plain; charset=utf-8", txt),
+            .Err(e) => return reply_json(e.status_code(), "{\"error\":\"${e.message()}\"}", true),
+        }
+    }
+    if req.path == "/sitemap.xml" {
+        let sm_res = try render_sitemap(base_url_for(req))
+        match sm_res {
+            .Ok(xml) => return reply_text_cached(req, "application/xml; charset=utf-8", xml),
+            .Err(e) => return reply_json(e.status_code(), "{\"error\":\"${e.message()}\"}", true),
+        }
     }
     if req.path == "/api/rpc" {
         return handle_rpc(req)

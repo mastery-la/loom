@@ -11,18 +11,22 @@ Browser / API Client / AI Agent
         │
         ▼
 Cloudflare Edge (single origin)
-  ├── /assets/*               ──► Edge Static Assets (dist/public/assets/)
-  │                               studio.wasm, blood-dom.min.js, studio.css, web.css, loom-upload.js
+  ├── /assets/* & /*          ──► Edge Static Assets (dist/public/: assets/* + staged public/**)
   └── all dynamic routes      ──► dist/worker/worker.mjs (host/worker.mjs JSPI shim)
                                       │  bounded pool (MAX_POOL = 4)
                                       ▼
                                   dist/worker/worker.wasm (apps/worker)
-                                      ├── /, /journal, /:slug     ──► apps/web (Tier 0, 0 B JS)
+                                      ├── /, /journal, /:slug     ──► apps/web (Tier 0, 0 B JS, ETag/304)
                                       ├── /studio, /studio/*      ──► Studio HTML shell
                                       ├── POST /api/rpc           ──► LOOM v1 binary RPC (Studio)
-                                      ├── POST /api/admin/media   ──► Multipart upload -> R2 + D1
-                                      ├── GET  /api/content/*     ──► Public Delivery API (CORS)
-                                      ├── GET  /api/globals/*     ──► Public Globals API (CORS)
+                                      ├── POST /api/mcp           ──► MCP JSON-RPC 2.0 Agent Server (Bearer key)
+                                      ├── POST /api/admin/media   ──► Multipart upload -> R2 + D1 (cookie or Bearer media:write)
+                                      ├── GET  /api/content/*     ──► Public Delivery API (CORS, ETag, ?field=&value=&q=)
+                                      ├── GET  /api/globals/*     ──► Public Globals API (CORS, ETag)
+                                      ├── GET  /api/schema        ──► Schema Manifest JSON
+                                      ├── GET  /llms.txt          ──► Dynamic Markdown index for AI agents
+                                      ├── GET  /.well-known/loom-agent.json ──► Agent discovery manifest
+                                      ├── GET  /sitemap.xml       ──► Dynamic XML sitemap
                                       ├── GET  /api/health        ──► Health probe
                                       └── GET  /media/:id?w=&h=   ──► WorkerReply.MediaStream -> R2 + CF Images
 ```
@@ -53,7 +57,10 @@ pkg/loom_wire   (caps: [])         Shared DTOs + LOOM v1 binary codec
        │          └──► pkg/loom_auth   (caps: [.Clock])  GoodAuth: Email OTP + Cookie sessions + CSRF
        │                     │
        │                     ▼
-       │               pkg/loom_cms    (caps: [.Clock])  CRUD, revisions, globals, R2 media + sniffer, API keys
+       │               pkg/loom_cms    (caps: [.Clock])  CRUD, field filtering, revisions, globals, R2 media, scoped keys
+       │                     │
+       │                     ▼
+       │               pkg/loom_agent  (caps: [.Clock])  MCP JSON-RPC 2.0 server, /llms.txt, /.well-known/loom-agent.json
        │
        └──► pkg/loom_ui     (caps: [])         Apple-inspired blood-web component primitives
 

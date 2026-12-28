@@ -146,8 +146,14 @@ priv fn draw_dashboard(s: StudioState, mut v: web.View<Msg>) {
         }
         v.div { v =>
             v.class("lm-actions")
-            loom_ui.button(mut v, "New Post", .Primary, .Md, false, .Nav(.EntryNew(1u32)))
-            loom_ui.button(mut v, "New Page", .Secondary, .Md, false, .Nav(.EntryNew(0u32)))
+            if s.schema is .Some(sc) {
+                if sc.collections.len() >= 1u64 {
+                    loom_ui.button(mut v, "New ${sc.collections[0].singular_label}", .Primary, .Md, false, .Nav(.EntryNew(0u32)))
+                }
+                if sc.collections.len() >= 2u64 {
+                    loom_ui.button(mut v, "New ${sc.collections[1].singular_label}", .Secondary, .Md, false, .Nav(.EntryNew(1u32)))
+                }
+            }
         }
     }
 
@@ -351,10 +357,14 @@ priv fn draw_dynamic_field(
                     loom_ui.button(mut v, "Choose from Media Library", .Secondary, .Sm, false, .OpenMediaPicker(fi))
                 }
             }
-        } else if fm.kind == "number" {
+        } else if fm.kind == "number" || fm.kind == "decimal" {
             loom_ui.text_input(mut v, fid, .Number, val, fm.placeholder, on_inp)
+        } else if fm.kind == "url" {
+            loom_ui.text_input(mut v, fid, .Url, val, fm.placeholder, on_inp)
         } else if fm.kind == "date" {
             loom_ui.text_input(mut v, fid, .Date, val, fm.placeholder, on_inp)
+        } else if fm.kind == "multi_select" {
+            loom_ui.text_input(mut v, fid, .Text, val, if fm.placeholder.is_empty() { "Comma-separated values..." } else { fm.placeholder }, on_inp)
         } else {
             loom_ui.text_input(mut v, fid, .Text, val, fm.placeholder, on_inp)
         }
@@ -533,8 +543,8 @@ priv fn draw_api_keys(s: StudioState, mut v: web.View<Msg>) {
     v.div { v =>
         v.class("lm-header")
         v.div { v =>
-            v.h1 { v => v.class("lm-title"); v.text("API Keys") }
-            v.p { v => v.class("lm-subtitle"); v.text("Bearer keys for previewing drafts on the Content Delivery API.") }
+            v.h1 { v => v.class("lm-title"); v.text("API & Agent Keys") }
+            v.p { v => v.class("lm-subtitle"); v.text("Scoped Bearer keys for draft preview, media uploads, and MCP agent tools (/api/mcp).") }
         }
     }
 
@@ -543,9 +553,10 @@ priv fn draw_api_keys(s: StudioState, mut v: web.View<Msg>) {
             v.class("lm-actions")
             v.div { v =>
                 v.style_attr("flex:1;min-width:220px")
-                loom_ui.text_input(mut v, "new-key-name", .Text, s.new_key_name, "Key name (e.g. Preview Frontend)", .KeyNameInput)
+                loom_ui.text_input(mut v, "new-key-name", .Text, s.new_key_name, "Key name (e.g. MCP Agent or Importer)", .KeyNameInput)
             }
             loom_ui.switch_control(mut v, "key-drafts", s.new_key_drafts, "Allow read:drafts", .KeyToggleDrafts)
+            loom_ui.switch_control(mut v, "key-agent", s.new_key_agent, "Agent MCP + Write", .KeyToggleAgent)
             loom_ui.button(mut v, "Create Key", .Primary, .Md, false, .CreateApiKey)
         }
     }

@@ -394,6 +394,7 @@ export default {
     w.str(request.headers.get("origin") || "");
     w.str(request.headers.get("sec-fetch-site") || "");
     w.str(request.headers.get("authorization") || "");
+    w.str(request.headers.get("if-none-match") || "");
     w.str(contentType);
     w.str(uploadFilename);
     w.str(uploadFolder);

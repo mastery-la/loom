@@ -85,6 +85,58 @@ pub fn list_entries(
     fail CmsError.NotFound { resource: "collection", id: collection.clone() }
 }
 
+pub struct EntryQuery {
+    pub collection: str
+    pub status: Option<str>
+    pub search: Option<str>
+    pub field: Option<str>
+    pub value: Option<str>
+    pub limit: i64
+    pub offset: i64
+}
+
+priv fn field_matches_value(actual: str, want: str) -> bool {
+    let target = want.trim()
+    if target.is_empty() { return true }
+    if std.text.eq_ignore_ascii_case(actual.trim(), target) { return true }
+    let tokens = actual.split(",")
+    for i in 0u64..tokens.len() {
+        if std.text.eq_ignore_ascii_case(tokens[i].trim(), target) {
+            return true
+        }
+    }
+    false
+}
+
+pub fn list_entries_filtered(query: EntryQuery) -> (Vec<loom_wire.EntryDto>, i64) needs { sql.Db } fails { CmsError } {
+    let .Some(f_name) = query.field else {
+        return list_entries(query.collection, query.status, query.search, query.limit, query.offset)?
+    }
+    let clean_field = f_name.trim()
+    let clean_val = (query.value ?? "").trim()
+    if clean_field.is_empty() || clean_val.is_empty() {
+        return list_entries(query.collection, query.status, query.search, query.limit, query.offset)?
+    }
+    let (all_rows, _raw_total) = list_entries(query.collection, query.status, query.search, 500i64, 0i64)?
+    let matched: Vec<loom_wire.EntryDto> = []
+    for i in 0u64..all_rows.len() {
+        let actual = loom_wire.field_get_or(all_rows[i].fields.view_of(), clean_field, "")
+        if field_matches_value(actual, clean_val) {
+            matched.push(all_rows[i].clone())
+        }
+    }
+    let total = matched.len().to_i64()
+    let start = if query.offset > 0i64 { query.offset.to_u64() } else { 0u64 }
+    let lim = if query.limit > 0i64 { query.limit.to_u64() } else { 50u64 }
+    let page: Vec<loom_wire.EntryDto> = []
+    let idx = start
+    while idx < matched.len() && page.len() < lim {
+        page.push(matched[idx].clone())
+        idx += 1u64
+    }
+    (move page, total)
+}
+
 pub fn get_entry(collection: str, id: str) -> loom_wire.EntryDto needs { sql.Db } fails { CmsError } {
     if collection == "pages" {
         let row = try { loom_schema.Page.find(id)? } catch { e => fail CmsError.Sql(e) }

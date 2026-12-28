@@ -34,16 +34,34 @@ priv fn copy_file(src: str, dst: str) needs { std.sys.Fs } fails { std.sys.IoErr
     std.sys.Fs.write(dst, bytes)?
 }
 
+priv fn copy_dir_recursive(src_dir: str, dst_dir: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all(dst_dir)?
+    let entries = std.sys.Fs.list(src_dir)?
+    for i in 0u64..entries.len() {
+        let e = entries[i]
+        let src_path = "$src_dir/${e.name}"
+        let dst_path = "$dst_dir/${e.name}"
+        match e.kind {
+            .Dir => copy_dir_recursive(src_path, dst_path)?,
+            .File => copy_file(src_path, dst_path)?,
+            _ => (),
+        }
+    }
+}
+
 priv fn cmd_stage_assets() -> u8 needs { std.sys.Fs, std.sys.Stdio } {
     try {
         std.sys.Fs.make_dir_all("dist/worker")?
         std.sys.Fs.make_dir_all("dist/public/assets")?
+        if std.sys.Fs.exists("public")? {
+            copy_dir_recursive("public", "dist/public")?
+        }
         copy_file("host/worker.mjs", "dist/worker/worker.mjs")?
         copy_file("assets/web.css", "dist/public/assets/web.css")?
         copy_file("assets/studio.css", "dist/public/assets/studio.css")?
         copy_file("assets/loom-upload.js", "dist/public/assets/loom-upload.js")?
         copy_file("assets/blood-dom.min.js", "dist/public/assets/blood-dom.min.js")?
-        std.sys.Stdio.write_out("ok: staged host shim and static assets into dist/\n")?
+        std.sys.Stdio.write_out("ok: staged host shim, static assets, and public/ into dist/\n")?
         0u8
     } catch {
         e => {

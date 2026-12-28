@@ -135,6 +135,7 @@ pub enum InputKind {
     Search
     Number
     Date
+    Url
 }
 
 priv fn input_kind_str(k: InputKind) -> str {
@@ -144,6 +145,7 @@ priv fn input_kind_str(k: InputKind) -> str {
         .Search => "search",
         .Number => "number",
         .Date => "date",
+        .Url => "url",
     }
 }
 

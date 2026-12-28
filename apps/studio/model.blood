@@ -102,6 +102,7 @@ pub struct StudioState {
     pub api_keys: Vec<loom_wire.ApiKeyDto>
     pub new_key_name: str
     pub new_key_drafts: bool
+    pub new_key_agent: bool
     pub revealed_key: str
 
     // Command Palette & Toast
@@ -159,6 +160,7 @@ pub fn StudioState.open(init_raw: str) -> StudioState {
         api_keys: []
         new_key_name: ""
         new_key_drafts: false
+        new_key_agent: false
         revealed_key: ""
         cmd_open: false
         cmd_query: ""

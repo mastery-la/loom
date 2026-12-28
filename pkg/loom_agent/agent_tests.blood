@@ -1,0 +1,117 @@
+/// Native `blood test` suite for `pkg/loom_agent` (MCP JSON-RPC 2.0 + Scope Enforcement + Discovery).
+namespace loom_agent
+
+@overflow(wrap)
+priv fn fnv_byte(h: u64, b: u8) -> u64 {
+    (h ^ b.to_u64()) * 1099511628211u64
+}
+
+priv fn fake_hex(data: [u8]) -> str {
+    let h: u64 = 14695981039346656037u64
+    for i in 0u64..data.len() { h = fnv_byte(h, data[i]) }
+    let out = std.bytes.Bytes.with_capacity(64u64)
+    let hex = "0123456789abcdef"
+    let cur = h
+    for i in 0u64..32u64 {
+        cur = fnv_byte(cur, i.to_u8())
+        let byte = (cur & 0xffu64).to_u8()
+        out.push_byte(hex.byte((byte >> 4u8).to_u64()))
+        out.push_byte(hex.byte((byte & 0x0fu8).to_u64()))
+    }
+    std.text.from_utf8_lossy(out.view_of())
+}
+
+@derive(Copy)
+priv struct FakeAgentState {
+    pub counter: u64
+}
+
+priv layer TestAgentEnv: loom_auth.Crypto, loom_auth.WallClock {
+    let st: std.sync.Mutex<FakeAgentState> = std.sync.Mutex.new(FakeAgentState { counter: 1u64 })
+
+    fn random_bytes(len: u64) -> Vec<u8> fails { loom_auth.AuthError } {
+        let seed = st.with { mut s =>
+            let cur = s.counter
+            s.counter += 1u64
+            cur
+        }
+        let out: Vec<u8> = Vec.with_capacity<u8>(len)
+        for i in 0u64..len { out.push((((i + seed) * 53u64 + 19u64) & 0xffu64).to_u8()) }
+        out
+    }
+    fn sha256_hex(data: [u8]) -> str { fake_hex(data) }
+    fn hmac_sha256_hex(key: [u8], data: [u8]) -> str {
+        let b = std.bytes.Bytes.with_capacity(key.len() + data.len())
+        b.push_bytes(key)
+        b.push_bytes(data)
+        fake_hex(b.view_of())
+    }
+    fn ct_eq(a: str, b: str) -> bool { a == b }
+    fn now_ms() -> i64 { 1_770_000_000_000i64 }
+    fn now_iso() -> str { "2026-12-28T13:00:00Z" }
+}
+
+test "MCP initialize and dynamic schema-driven tools/list" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory, TestAgentEnv } {
+        sql.exec_script(loom_schema.cms_ddl_sql())?
+        let (key, _raw) = loom_cms.create_api_key("Read Agent", ["read:published", "mcp:tools"], .None)?
+
+        let init_r = handle_mcp_request("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}", key)
+        assert init_r.status == 200u16
+        assert init_r.body.contains("2025-03-26")
+        assert init_r.body.contains("loom-cms")
+
+        let list_r = handle_mcp_request("{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\",\"params\":{}}", key)
+        assert list_r.status == 200u16
+        assert list_r.body.contains("loom_schema_inspect")
+        assert list_r.body.contains("loom_entry_upsert")
+        assert list_r.body.contains("loom_entries_list")
+    }
+}
+
+test "MCP scope enforcement, multi-select filtering, and discovery endpoints" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory, TestAgentEnv } {
+        sql.exec_script(loom_schema.cms_ddl_sql())?
+        let (read_key, _r1) = loom_cms.create_api_key("Reader", ["read:published", "mcp:tools"], .None)?
+        let (draft_key, _r2) = loom_cms.create_api_key("Drafter", ["content:write", "mcp:tools"], .None)?
+        let (admin_key, _r3) = loom_cms.create_api_key("Admin Agent", ["admin"], .None)?
+
+        // Reader cannot upsert
+        let denied = handle_mcp_request(
+            "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"loom_entry_upsert\",\"arguments\":{\"collection\":\"posts\",\"fields\":{\"title\":\"Blocked\",\"slug\":\"blocked\"}}}}",
+            read_key,
+        )
+        assert denied.body.contains("\"isError\":true")
+        assert denied.body.contains("content:write")
+
+        // Drafter cannot publish directly
+        let no_pub = handle_mcp_request(
+            "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"loom_entry_upsert\",\"arguments\":{\"collection\":\"posts\",\"status\":\"published\",\"fields\":{\"title\":\"Nope\",\"slug\":\"nope\"}}}}",
+            draft_key,
+        )
+        assert no_pub.body.contains("\"isError\":true")
+        assert no_pub.body.contains("content:publish")
+
+        // Drafter CAN create a draft
+        let drafted = handle_mcp_request(
+            "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"loom_entry_upsert\",\"arguments\":{\"collection\":\"posts\",\"fields\":{\"title\":\"Agent Draft\",\"slug\":\"agent-draft\",\"excerpt\":\"Drafted via MCP.\",\"body\":\"Hello from MCP!\",\"tags\":\"blood, agent\"}}}}",
+            draft_key,
+        )
+        assert drafted.body.contains("\"isError\":false")
+        assert drafted.body.contains("agent-draft")
+
+        // Admin agent can filter by comma-separated field value
+        let filtered = handle_mcp_request(
+            "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"loom_entries_list\",\"arguments\":{\"collection\":\"posts\",\"status\":\"draft\",\"field\":\"tags\",\"value\":\"agent\"}}}",
+            admin_key,
+        )
+        assert filtered.body.contains("\"isError\":false")
+        assert filtered.body.contains("agent-draft")
+
+        // Discovery outputs
+        let llms = render_llms_txt("https://example.com")?
+        assert llms.contains("https://example.com/api/mcp")
+        let wk = render_well_known("https://example.com")
+        assert wk.contains("streamable-http")
+    }
+}

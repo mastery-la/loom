@@ -21,6 +21,7 @@ Package {
         Dep { name: "loom_schema", caps: [.Clock] }
         Dep { name: "loom_auth", caps: [.Clock] }
         Dep { name: "loom_cms", caps: [.Clock] }
+        Dep { name: "loom_agent", caps: [.Clock] }
         Dep { name: "loom_web", caps: [.Clock] }
     ]
     caps: [.Clock]

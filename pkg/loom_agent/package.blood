@@ -1,0 +1,19 @@
+/// Extractable Agent-Native MCP (Model Context Protocol) server and discovery generator
+/// for Loom CMS. Pure Blood over `sql.Db`, `loom_cms`, `loom_schema`, and `loom_auth`.
+Package {
+    name: "loom_agent"
+    src: "."
+    deps: [
+        Dep { name: "sql", source: .Blood, caps: [.Clock] }
+        Dep { name: "loom_wire", caps: [] }
+        Dep { name: "loom_orm", caps: [.Clock] }
+        Dep { name: "loom_schema", caps: [.Clock] }
+        Dep { name: "loom_auth", caps: [.Clock] }
+        Dep { name: "loom_cms", caps: [.Clock] }
+    ]
+    test_deps: [
+        Dep { name: "sql.sqlite", source: .Blood, caps: [.Clock, .Fs, .Random, .Stdio, .Scheduler] }
+    ]
+    caps: [.Clock]
+    test_caps: [.Clock, .Fs, .Random, .Stdio, .Scheduler]
+}

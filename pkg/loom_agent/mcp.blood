@@ -1,0 +1,409 @@
+/// Loom Agent Surface (`namespace loom_agent`):
+/// - Streamable HTTP MCP (Model Context Protocol, JSON-RPC 2.0) server projecting every
+///   `@derive(sql.Table)` collection & global into scoped, human-safe agent tools.
+/// - Dynamic `/llms.txt` and `/.well-known/loom-agent.json` machine-readable discovery.
+namespace loom_agent
+
+@derive(Eq, Show)
+pub struct McpHttpReply {
+    pub status: u16
+    pub body: str
+}
+
+// ── Dynamic JSON Value Helpers ──────────────────────────────────────────────
+
+priv fn json_obj_get(v: std.json.Value, key: str) -> Option<std.json.Value> {
+    match v {
+        .Object { keys, values } => {
+            for i in 0u64..keys.len() {
+                if keys[i] == key && i < values.len() {
+                    return .Some(values[i].clone())
+                }
+            }
+            .None
+        }
+        _ => .None,
+    }
+}
+
+priv fn json_as_str(v: std.json.Value) -> Option<str> {
+    match v {
+        .Str { value } => .Some(value.clone()),
+        .Number { value } => .Some(value.text.clone()),
+        .Bool { value } => .Some(if value { "true" } else { "false" }),
+        _ => .None,
+    }
+}
+
+priv fn json_get_str(v: std.json.Value, key: str) -> Option<str> {
+    let .Some(found) = json_obj_get(v, key) else { return .None }
+    json_as_str(found)
+}
+
+priv fn json_get_i64(v: std.json.Value, key: str, fallback: i64) -> i64 {
+    let .Some(s) = json_get_str(v, key) else { return fallback }
+    std.num.parse_i64(s.trim()) ?? fallback
+}
+
+priv fn json_obj_to_fields(v: std.json.Value) -> Vec<loom_wire.FieldValue> {
+    let out: Vec<loom_wire.FieldValue> = []
+    match v {
+        .Object { keys, values } => {
+            for i in 0u64..keys.len() {
+                if i < values.len() {
+                    let s = match values[i] {
+                        .Str { value } => value.clone(),
+                        .Number { value } => value.text.clone(),
+                        .Bool { value } => if value { "true" } else { "false" },
+                        .Null => "",
+                        other => std.json.encode(other),
+                    }
+                    out.push(loom_wire.FieldValue { name: keys[i].clone(), value: s })
+                }
+            }
+        }
+        _ => ()
+    }
+    out
+}
+
+priv fn json_id_raw(v: Option<std.json.Value>) -> str {
+    match v {
+        .Some(id_val) => std.json.encode(id_val),
+        .None => "null",
+    }
+}
+
+priv fn rpc_ok(id_raw: str, result_json: str) -> McpHttpReply {
+    McpHttpReply {
+        status: 200u16
+        body: "{\"jsonrpc\":\"2.0\",\"id\":$id_raw,\"result\":$result_json}"
+    }
+}
+
+priv fn rpc_err(id_raw: str, code: i64, message: str) -> McpHttpReply {
+    let msg_json = std.json.encode(message)
+    McpHttpReply {
+        status: 200u16
+        body: "{\"jsonrpc\":\"2.0\",\"id\":$id_raw,\"error\":{\"code\":$code,\"message\":$msg_json}}"
+    }
+}
+
+priv fn tool_result(id_raw: str, payload_text: str, is_error: bool) -> McpHttpReply {
+    let txt_json = std.json.encode(payload_text)
+    let err_flag = if is_error { "true" } else { "false" }
+    rpc_ok(id_raw, "{\"content\":[{\"type\":\"text\",\"text\":$txt_json}],\"isError\":$err_flag}")
+}
+
+// ── Schema-Projected MCP Tool Catalog ───────────────────────────────────────
+
+priv fn build_tools_list_json() -> str {
+    let manifest = loom_schema.schema_manifest()
+    let col_slugs: Vec<str> = []
+    for i in 0u64..manifest.collections.len() {
+        col_slugs.push(manifest.collections[i].slug.clone())
+    }
+    let glob_slugs: Vec<str> = []
+    for i in 0u64..manifest.globals.len() {
+        glob_slugs.push(manifest.globals[i].slug.clone())
+    }
+    let col_enum = std.json.encode(col_slugs)
+    let glob_enum = std.json.encode(glob_slugs)
+
+    let b = std.bytes.Bytes.with_capacity(2048u64)
+    b.push_str("{\"tools\":[")
+    b.push_str("{\"name\":\"loom_schema_inspect\",\"description\":\"Inspect all Loom CMS collections, globals, and typed ActiveRecord fields.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{}}},")
+    b.push_str("{\"name\":\"loom_entries_list\",\"description\":\"List or filter entries in a collection. Supports status, full-text search, and exact/multi-select field matching.\",\"inputSchema\":{\"type\":\"object\",\"required\":[\"collection\"],\"properties\":{\"collection\":{\"type\":\"string\",\"enum\":")
+    b.push_str(col_enum)
+    b.push_str("},\"status\":{\"type\":\"string\",\"enum\":[\"published\",\"draft\",\"archived\"]},\"search\":{\"type\":\"string\"},\"field\":{\"type\":\"string\"},\"value\":{\"type\":\"string\"},\"limit\":{\"type\":\"integer\"},\"offset\":{\"type\":\"integer\"}}}},")
+    b.push_str("{\"name\":\"loom_entry_get\",\"description\":\"Fetch a single entry by id or slug.\",\"inputSchema\":{\"type\":\"object\",\"required\":[\"collection\"],\"properties\":{\"collection\":{\"type\":\"string\",\"enum\":")
+    b.push_str(col_enum)
+    b.push_str("},\"id\":{\"type\":\"string\"},\"slug\":{\"type\":\"string\"}}}},")
+    b.push_str("{\"name\":\"loom_entry_upsert\",\"description\":\"Create or update a collection entry. Defaults to draft unless status='published' and key has content:publish scope.\",\"inputSchema\":{\"type\":\"object\",\"required\":[\"collection\",\"fields\"],\"properties\":{\"collection\":{\"type\":\"string\",\"enum\":")
+    b.push_str(col_enum)
+    b.push_str("},\"id\":{\"type\":\"string\"},\"title\":{\"type\":\"string\"},\"slug\":{\"type\":\"string\"},\"status\":{\"type\":\"string\",\"enum\":[\"draft\",\"published\",\"archived\"]},\"fields\":{\"type\":\"object\"}}}},")
+    b.push_str("{\"name\":\"loom_entry_delete\",\"description\":\"Delete an entry by id (requires content:publish or admin scope).\",\"inputSchema\":{\"type\":\"object\",\"required\":[\"collection\",\"id\"],\"properties\":{\"collection\":{\"type\":\"string\",\"enum\":")
+    b.push_str(col_enum)
+    b.push_str("},\"id\":{\"type\":\"string\"}}}},")
+    b.push_str("{\"name\":\"loom_entry_revisions\",\"description\":\"List immutable revision snapshots for an entry.\",\"inputSchema\":{\"type\":\"object\",\"required\":[\"collection\",\"id\"],\"properties\":{\"collection\":{\"type\":\"string\",\"enum\":")
+    b.push_str(col_enum)
+    b.push_str("},\"id\":{\"type\":\"string\"}}}},")
+    b.push_str("{\"name\":\"loom_entry_restore\",\"description\":\"Restore a prior revision snapshot by revision_id (requires content:publish or admin scope).\",\"inputSchema\":{\"type\":\"object\",\"required\":[\"collection\",\"id\",\"revision_id\"],\"properties\":{\"collection\":{\"type\":\"string\",\"enum\":")
+    b.push_str(col_enum)
+    b.push_str("},\"id\":{\"type\":\"string\"},\"revision_id\":{\"type\":\"string\"}}}},")
+    b.push_str("{\"name\":\"loom_global_get\",\"description\":\"Read a singleton global record.\",\"inputSchema\":{\"type\":\"object\",\"required\":[\"slug\"],\"properties\":{\"slug\":{\"type\":\"string\",\"enum\":")
+    b.push_str(glob_enum)
+    b.push_str("}}}},")
+    b.push_str("{\"name\":\"loom_global_update\",\"description\":\"Update a singleton global record (requires content:publish or admin scope).\",\"inputSchema\":{\"type\":\"object\",\"required\":[\"slug\",\"fields\"],\"properties\":{\"slug\":{\"type\":\"string\",\"enum\":")
+    b.push_str(glob_enum)
+    b.push_str("},\"fields\":{\"type\":\"object\"}}}},")
+    b.push_str("{\"name\":\"loom_media_list\",\"description\":\"List uploaded Cloudflare R2 media assets.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"search\":{\"type\":\"string\"},\"folder\":{\"type\":\"string\"},\"limit\":{\"type\":\"integer\"}}}}")
+    b.push_str("]}")
+    std.text.from_utf8_lossy(b.view_of())
+}
+
+// ── Tool Execution (Scoped + Audited) ───────────────────────────────────────
+
+priv fn can_read_drafts(key: loom_wire.ApiKeyDto) -> bool {
+    loom_cms.has_scope(key, "read:drafts") || loom_cms.has_scope(key, "content:write") || loom_cms.has_scope(key, "content:publish")
+}
+
+priv fn can_write_content(key: loom_wire.ApiKeyDto) -> bool {
+    loom_cms.has_scope(key, "content:write") || loom_cms.has_scope(key, "content:publish")
+}
+
+priv fn can_publish_content(key: loom_wire.ApiKeyDto) -> bool {
+    loom_cms.has_scope(key, "content:publish")
+}
+
+priv fn execute_tool(
+    name: str,
+    args: std.json.Value,
+    key: loom_wire.ApiKeyDto,
+) -> Result<str, loom_cms.CmsError> needs { sql.Db, loom_auth.Crypto, loom_auth.WallClock } {
+    let actor: Option<str> = .Some("agent:${key.id}")
+    try {
+        let _ = loom_cms.seed_if_empty()?
+
+        if name == "loom_schema_inspect" {
+            return .Ok(std.json.encode(loom_schema.schema_manifest()))
+        }
+
+        if name == "loom_entries_list" {
+            let col = json_get_str(args, "collection") ?? ""
+            let req_status = json_get_str(args, "status")
+            let eff_status: Option<str> = if can_read_drafts(key) { req_status } else { .Some("published") }
+            let q = loom_cms.EntryQuery {
+                collection: col
+                status: eff_status
+                search: json_get_str(args, "search")
+                field: json_get_str(args, "field")
+                value: json_get_str(args, "value")
+                limit: json_get_i64(args, "limit", 50i64)
+                offset: json_get_i64(args, "offset", 0i64)
+            }
+            let (entries, total) = loom_cms.list_entries_filtered(q)?
+            return .Ok("{\"entries\":${std.json.encode(entries)},\"total\":$total}")
+        }
+
+        if name == "loom_entry_get" {
+            let col = json_get_str(args, "collection") ?? ""
+            if json_get_str(args, "id") is .Some(id) {
+                let entry = loom_cms.get_entry(col, id)?
+                if entry.status != "published" && !can_read_drafts(key) {
+                    fail loom_cms.CmsError.Unauthorized { message: "API key lacks 'read:drafts' scope to inspect draft entries." }
+                }
+                return .Ok(std.json.encode(entry))
+            }
+            if json_get_str(args, "slug") is .Some(slug) {
+                let entry = loom_cms.get_entry_by_slug(col, slug, can_read_drafts(key))?
+                return .Ok(std.json.encode(entry))
+            }
+            fail loom_cms.CmsError.Validation { field: "id", message: "Provide either 'id' or 'slug'." }
+        }
+
+        if name == "loom_entry_upsert" {
+            if !can_write_content(key) {
+                fail loom_cms.CmsError.Unauthorized { message: "API key lacks 'content:write' scope." }
+            }
+            let col = json_get_str(args, "collection") ?? ""
+            let req_status = json_get_str(args, "status") ?? "draft"
+            if req_status == "published" && !can_publish_content(key) {
+                fail loom_cms.CmsError.Unauthorized { message: "API key lacks 'content:publish' scope; omit status or set status='draft'." }
+            }
+            let fields_val = json_obj_get(args, "fields") ?? std.json.Value.Null
+            let fields = json_obj_to_fields(fields_val)
+            let title_opt = json_get_str(args, "title")
+            let slug_opt = json_get_str(args, "slug")
+            if json_get_str(args, "id") is .Some(id) {
+                if !id.trim().is_empty() {
+                    let updated = loom_cms.update_entry(col, id, title_opt, slug_opt, .Some(req_status), fields.view_of(), actor)?
+                    return .Ok(std.json.encode(updated))
+                }
+            }
+            let created = loom_cms.create_entry(col, title_opt, slug_opt, .Some(req_status), fields.view_of(), actor)?
+            return .Ok(std.json.encode(created))
+        }
+
+        if name == "loom_entry_delete" {
+            if !can_publish_content(key) {
+                fail loom_cms.CmsError.Unauthorized { message: "API key lacks 'content:publish' scope to delete entries." }
+            }
+            let col = json_get_str(args, "collection") ?? ""
+            let id = json_get_str(args, "id") ?? ""
+            loom_cms.delete_entry(col, id)?
+            return .Ok("{\"deleted\":true,\"id\":${std.json.encode(id)}}")
+        }
+
+        if name == "loom_entry_revisions" {
+            if !can_read_drafts(key) {
+                fail loom_cms.CmsError.Unauthorized { message: "API key lacks 'read:drafts' scope to inspect revisions." }
+            }
+            let col = json_get_str(args, "collection") ?? ""
+            let id = json_get_str(args, "id") ?? ""
+            let revs = loom_cms.list_revisions(col, id)?
+            return .Ok(std.json.encode(revs))
+        }
+
+        if name == "loom_entry_restore" {
+            if !can_publish_content(key) {
+                fail loom_cms.CmsError.Unauthorized { message: "API key lacks 'content:publish' scope to restore revisions." }
+            }
+            let col = json_get_str(args, "collection") ?? ""
+            let id = json_get_str(args, "id") ?? ""
+            let rev_id = json_get_str(args, "revision_id") ?? ""
+            let restored = loom_cms.restore_revision(col, id, rev_id, actor)?
+            return .Ok(std.json.encode(restored))
+        }
+
+        if name == "loom_global_get" {
+            let slug = json_get_str(args, "slug") ?? ""
+            let g = loom_cms.get_global(slug)?
+            return .Ok(std.json.encode(g))
+        }
+
+        if name == "loom_global_update" {
+            if !can_publish_content(key) {
+                fail loom_cms.CmsError.Unauthorized { message: "API key lacks 'content:publish' scope to update globals." }
+            }
+            let slug = json_get_str(args, "slug") ?? ""
+            let fields_val = json_obj_get(args, "fields") ?? std.json.Value.Null
+            let fields = json_obj_to_fields(fields_val)
+            let saved = loom_cms.save_global(slug, fields.view_of(), actor)?
+            return .Ok(std.json.encode(saved))
+        }
+
+        if name == "loom_media_list" {
+            let items = loom_cms.list_media(json_get_str(args, "search"), json_get_str(args, "folder"), json_get_i64(args, "limit", 50i64))?
+            return .Ok(std.json.encode(items))
+        }
+
+        fail loom_cms.CmsError.NotFound { resource: "tool", id: name.clone() }
+    }
+}
+
+// ── MCP JSON-RPC 2.0 Entrypoint (`POST /api/mcp`) ───────────────────────────
+
+pub fn handle_mcp_request(
+    raw_body: str,
+    key: loom_wire.ApiKeyDto,
+) -> McpHttpReply needs { sql.Db, loom_auth.Crypto, loom_auth.WallClock } {
+    if !loom_cms.has_scope(key, "mcp:tools") && !loom_cms.has_scope(key, "read:published") {
+        return McpHttpReply {
+            status: 403u16
+            body: "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32001,\"message\":\"API key lacks MCP access scope.\"}}"
+        }
+    }
+
+    let parsed = try { std.json.decode<std.json.Value>(raw_body)? } catch {
+        std.json.Bad { .. } => {
+            return McpHttpReply {
+                status: 400u16
+                body: "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32700,\"message\":\"Invalid JSON-RPC payload.\"}}"
+            }
+        }
+    }
+
+    let id_raw = json_id_raw(json_obj_get(parsed, "id"))
+    let method = json_get_str(parsed, "method") ?? ""
+
+    if method == "initialize" {
+        return rpc_ok(
+            id_raw,
+            "{\"protocolVersion\":\"2025-03-26\",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"loom-cms\",\"version\":\"0.2.0\"}}",
+        )
+    }
+    if method == "notifications/initialized" {
+        return McpHttpReply { status: 202u16, body: "" }
+    }
+    if method == "ping" {
+        return rpc_ok(id_raw, "{}")
+    }
+    if method == "tools/list" {
+        return rpc_ok(id_raw, build_tools_list_json())
+    }
+    if method == "tools/call" {
+        let params = json_obj_get(parsed, "params") ?? std.json.Value.Null
+        let tool_name = json_get_str(params, "name") ?? ""
+        let tool_args = json_obj_get(params, "arguments") ?? std.json.Value.Null
+        let res = execute_tool(tool_name, tool_args, key)
+        match res {
+            .Ok(text) => return tool_result(id_raw, text, false),
+            .Err(e) => return tool_result(id_raw, "{\"error\":${std.json.encode(e.message())},\"code\":${std.json.encode(e.error_code())}}", true),
+        }
+    }
+
+    rpc_err(id_raw, -32601i64, "Method not found: $method")
+}
+
+// ── Machine-Readable Discovery (`/llms.txt` & `/.well-known/loom-agent.json`)
+
+pub fn render_well_known(base_url: str) -> str {
+    let manifest = loom_schema.schema_manifest()
+    let col_slugs: Vec<str> = []
+    for i in 0u64..manifest.collections.len() {
+        col_slugs.push(manifest.collections[i].slug.clone())
+    }
+    let glob_slugs: Vec<str> = []
+    for i in 0u64..manifest.globals.len() {
+        glob_slugs.push(manifest.globals[i].slug.clone())
+    }
+    "{\"name\":${std.json.encode(manifest.name)},\"description\":${std.json.encode(manifest.description)},\"runtime\":\"blood-wasm32-jspi\",\"mcp\":{\"endpoint\":\"$base_url/api/mcp\",\"transport\":\"streamable-http\",\"auth\":\"bearer-api-key\"},\"endpoints\":{\"schema\":\"$base_url/api/schema\",\"llms_txt\":\"$base_url/llms.txt\",\"sitemap\":\"$base_url/sitemap.xml\",\"content\":\"$base_url/api/content/{collection}\",\"globals\":\"$base_url/api/globals/{slug}\",\"media_upload\":\"$base_url/api/admin/media\"},\"collections\":${std.json.encode(col_slugs)},\"globals\":${std.json.encode(glob_slugs)}}"
+}
+
+pub fn render_llms_txt(base_url: str) -> str needs { sql.Db, loom_auth.WallClock } fails { loom_cms.CmsError } {
+    let _ = loom_cms.seed_if_empty()?
+    let now = loom_auth.WallClock.now_iso()
+    let settings = try { loom_schema.SiteSettings.load_or_default(now)? } catch { e => fail loom_cms.from_orm(e) }
+    let manifest = loom_schema.schema_manifest()
+
+    let b = std.bytes.Bytes.with_capacity(1024u64)
+    b.push_str("# ")
+    b.push_str(settings.site_name)
+    b.push_str("\n\n> ")
+    b.push_str(if settings.description.is_empty() { settings.tagline } else { settings.description })
+    b.push_str("\n\n## Agent & API Discovery\n\n")
+    b.push_str("- MCP Server (JSON-RPC 2.0): ")
+    b.push_str(base_url)
+    b.push_str("/api/mcp\n")
+    b.push_str("- Agent Manifest: ")
+    b.push_str(base_url)
+    b.push_str("/.well-known/loom-agent.json\n")
+    b.push_str("- Schema Manifest: ")
+    b.push_str(base_url)
+    b.push_str("/api/schema\n")
+    b.push_str("- Sitemap: ")
+    b.push_str(base_url)
+    b.push_str("/sitemap.xml\n\n")
+
+    for i in 0u64..manifest.collections.len() {
+        let col = manifest.collections[i]
+        b.push_str("## ")
+        b.push_str(col.label)
+        b.push_str("\n\n")
+        let (entries, _total) = loom_cms.list_entries(col.slug, .Some("published"), .None, 50i64, 0i64)?
+        for j in 0u64..entries.len() {
+            let e = entries[j]
+            b.push_str("- [")
+            b.push_str(e.title)
+            b.push_str("](")
+            b.push_str(base_url)
+            if col.slug == "posts" {
+                b.push_str("/journal/")
+                b.push_str(e.slug)
+            } else if col.slug == "pages" {
+                b.push_str("/")
+                b.push_str(e.slug)
+            } else {
+                b.push_str("/api/content/")
+                b.push_str(col.slug)
+                b.push_str("/")
+                b.push_str(e.slug)
+            }
+            b.push_str(")\n")
+        }
+        b.push_str("\n")
+    }
+
+    std.text.from_utf8_lossy(b.view_of())
+}

@@ -7,6 +7,7 @@ Workspace {
         "pkg/loom_schema",
         "pkg/loom_auth",
         "pkg/loom_cms",
+        "pkg/loom_agent",
         "pkg/loom_ui",
         "apps/web",
         "apps/studio",

@@ -14,12 +14,13 @@ Loom is a self-hosted **Cloudflare CMS** monorepo template written **full-stack 
 | `pkg/loom_orm`    | `loom_orm`     | Extractable minimal ActiveRecord helpers, validation, cross-model `revisions` table, and DDL builder on `pkg/sql`|
 | `pkg/loom_schema` | `loom_schema`  | Code-first per-type `@derive(sql.Table)` models (`Page`, `Post`, `Author`, `SiteSettings`, `Navigation`, etc.)   |
 | `pkg/loom_auth`   | `loom_auth`    | Standalone extractable Email OTP + Cookie Session + RBAC + CSRF package (parameterized over `Crypto`/`Email`)    |
-| `pkg/loom_cms`    | `loom_cms`     | Core CMS domain services (ActiveRecord CRUD, revision restore, globals, R2 media + image sniffer, API keys)      |
+| `pkg/loom_cms`    | `loom_cms`     | Core CMS domain services (ActiveRecord CRUD, field/tag filtering, revision restore, globals, R2 media, scoped keys)|
+| `pkg/loom_agent`  | `loom_agent`   | Extractable Agent-Native MCP JSON-RPC 2.0 server (`POST /api/mcp`), `/llms.txt`, and `/.well-known/loom-agent.json`|
 | `pkg/loom_ui`     | `loom_ui`      | Extractable Apple-inspired UI component kit built on `blood-web` (`web.View<Msg>`)                               |
 | `apps/web`        | `loom_web`     | Ultra-minimal NYT × Tumblr Tier 0 SSR public website (**0 B JS, 0 B WASM**, `pkg/md` GFM prose)                  |
 | `apps/studio`     | `loom_studio`  | Full editorial Admin Studio SPA compiled to a single zero-import `studio.wasm` (`blood-web` `IslandHost`)        |
-| `apps/worker`     | `loom_worker`  | Single Cloudflare Worker `worker.wasm` routing Web SSR, Studio shell, `/api/rpc`, `/api/content/*`, `/media/:id` |
-| `apps/cli`        | `loom_cli`     | Native Blood CLI (`migrate`, `stage`, `verify`)                                                                  |
+| `apps/worker`     | `loom_worker`  | Single Cloudflare Worker `worker.wasm` routing Web SSR, Studio, `/api/rpc`, `/api/mcp`, `/api/content/*`, `/media/*`|
+| `apps/cli`        | `loom_cli`     | Native Blood CLI (`migrate`, `stage` including recursive `public/`, `verify`)                                    |
 
 ## Anti-Slop Rules (Strictly Enforced)
 

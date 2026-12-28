@@ -50,6 +50,7 @@ pub enum Msg {
     // API Keys
     KeyNameInput
     KeyToggleDrafts
+    KeyToggleAgent
     CreateApiKey
     RevokeApiKey(u32)
     CopyRevealedKey
@@ -211,9 +212,30 @@ priv fn save_editor(mut s: StudioState, override_status: Option<str>, mut cmds: 
     if override_status is .Some(st) { s.editor_status = st.clone() }
     s.editor_saving = true
     s.editor_error = ""
-    let title_f = if col == "authors" { "name" } else { "title" }
+    let title_f = match s.schema {
+        .Some(sc) => {
+            let idx = ci.to_u64()
+            if idx < sc.collections.len() && !sc.collections[idx].title_field.is_empty() {
+                sc.collections[idx].title_field.clone()
+            } else {
+                "title"
+            }
+        }
+        .None => "title",
+    }
+    let slug_f = match s.schema {
+        .Some(sc) => {
+            let idx = ci.to_u64()
+            if idx < sc.collections.len() && !sc.collections[idx].slug_field.is_empty() {
+                sc.collections[idx].slug_field.clone()
+            } else {
+                "slug"
+            }
+        }
+        .None => "slug",
+    }
     let title_val = loom_wire.field_get(s.editor_fields.view_of(), title_f)
-    let slug_val = loom_wire.field_get(s.editor_fields.view_of(), "slug")
+    let slug_val = loom_wire.field_get(s.editor_fields.view_of(), slug_f)
     if is_new {
         send_rpc(
             mut s,
@@ -463,12 +485,19 @@ pub fn on(mut s: StudioState, move msg: Msg, ev: web.Event, mut cmds: web.Cmds<M
         }
         .KeyNameInput => { s.new_key_name = ev.value.clone(); true }
         .KeyToggleDrafts => { s.new_key_drafts = !s.new_key_drafts; true }
+        .KeyToggleAgent => { s.new_key_agent = !s.new_key_agent; true }
         .CreateApiKey => {
             if s.new_key_name.trim().is_empty() {
                 set_toast(mut s, "error", "Enter a key name first.")
                 return true
             }
-            let scopes: Vec<str> = if s.new_key_drafts { ["read:published", "read:drafts"] } else { ["read:published"] }
+            let scopes: Vec<str> = if s.new_key_agent {
+                ["read:published", "read:drafts", "content:write", "content:publish", "media:write", "mcp:tools"]
+            } else if s.new_key_drafts {
+                ["read:published", "read:drafts"]
+            } else {
+                ["read:published"]
+            }
             send_rpc(mut s, .CreateApiKey, .CreateApiKey { name: s.new_key_name.trim(), scopes: move scopes }, mut cmds)
             true
         }

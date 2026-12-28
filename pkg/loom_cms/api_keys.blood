@@ -1,11 +1,21 @@
 /// Scoped Content Delivery API keys (`loom_<prefix>_<secret>`, SHA-256 hashed at rest).
 namespace loom_cms
 
+priv fn is_valid_scope(s: str) -> bool {
+    s == "read:published"
+        || s == "read:drafts"
+        || s == "content:write"
+        || s == "content:publish"
+        || s == "media:write"
+        || s == "mcp:tools"
+        || s == "admin"
+}
+
 priv fn encode_scopes(scopes: [str]) -> str {
     let out: Vec<str> = []
     for i in 0u64..scopes.len() {
         let s = scopes[i].trim()
-        if s == "read:published" || s == "read:drafts" {
+        if is_valid_scope(s) {
             if !out.contains(s) { out.push(s) }
         }
     }
@@ -111,5 +121,5 @@ pub fn verify_api_key(token: str) -> Option<loom_wire.ApiKeyDto> needs { sql.Db,
 }
 
 pub fn has_scope(key: loom_wire.ApiKeyDto, want: str) -> bool {
-    key.scopes.contains(want)
+    key.scopes.contains("admin") || key.scopes.contains(want)
 }
