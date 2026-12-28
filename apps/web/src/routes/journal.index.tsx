@@ -1,6 +1,6 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
 
-import { formatEditorialDate, getLoomClient } from "../lib/loom.ts";
+import { formatCategoryLabel, formatEditorialDate, getLoomClient } from "../lib/loom.ts";
 
 export const Route = createFileRoute("/journal/")({
   loader: async () => {
@@ -12,6 +12,9 @@ export const Route = createFileRoute("/journal/")({
       return { posts: [] };
     }
   },
+  head: () => ({
+    meta: [{ title: "Journal" }],
+  }),
   component: JournalIndexPage,
 });
 
@@ -20,9 +23,8 @@ function JournalIndexPage() {
 
   return (
     <div className="space-y-10">
-      <header className="border-rule space-y-2 border-b pb-6">
-        <p className="text-ink-500 text-[11px] font-medium tracking-[0.12em] uppercase">Archive</p>
-        <h1 className="text-ink-900 font-serif text-3xl font-normal tracking-[-0.025em]">
+      <header className="border-rule border-b pb-6">
+        <h1 className="text-ink-900 font-serif text-3xl font-normal tracking-[-0.025em] text-balance">
           Journal
         </h1>
       </header>
@@ -36,27 +38,20 @@ function JournalIndexPage() {
               <Link
                 to="/journal/$slug"
                 params={{ slug: post.slug }}
-                className="group block space-y-2.5"
+                className="group focus-visible:outline-ink-900 block space-y-2.5 focus-visible:outline-2 focus-visible:outline-offset-4"
               >
-                <div className="text-ink-500 flex flex-wrap items-center gap-2 text-[11px] tracking-[0.12em] uppercase">
-                  <span>{post.data.category ?? "Journal"}</span>
+                <div className="text-ink-500 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-xs">
+                  <span>{formatCategoryLabel(post.data.category) ?? "Journal"}</span>
                   {formatEditorialDate(post.data.publishedDate) ? (
-                    <>
-                      <span aria-hidden="true">·</span>
-                      <span>{formatEditorialDate(post.data.publishedDate)}</span>
-                    </>
-                  ) : null}
-                  {post.data.readingTime ? (
-                    <>
-                      <span aria-hidden="true">·</span>
-                      <span>{post.data.readingTime} min read</span>
-                    </>
+                    <time dateTime={post.data.publishedDate ?? undefined} className="tabular-nums">
+                      {formatEditorialDate(post.data.publishedDate)}
+                    </time>
                   ) : null}
                 </div>
-                <h2 className="text-ink-900 decoration-ink-900/35 font-serif text-2xl leading-[1.2] font-normal tracking-[-0.02em] underline-offset-4 group-hover:underline">
+                <h2 className="text-ink-900 decoration-ink-900/35 font-serif text-2xl leading-[1.2] font-normal tracking-[-0.02em] text-balance underline-offset-4 group-hover:underline">
                   {post.data.title}
                 </h2>
-                <p className="text-ink-600 font-serif text-base leading-[1.68]">
+                <p className="text-ink-600 font-serif text-base leading-[1.68] text-pretty">
                   {post.data.excerpt}
                 </p>
               </Link>

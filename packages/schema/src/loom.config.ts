@@ -46,7 +46,7 @@ export const pages = defineCollection({
     }),
     body: f.richText({
       label: "Page Body",
-      placeholder: "Write your page content in Markdown...",
+      placeholder: "Write your page content in Markdown…",
       required: true,
     }),
     showInNav: f.boolean({
@@ -167,7 +167,7 @@ export const posts = defineCollection({
     }),
     body: f.richText({
       label: "Article Body",
-      placeholder: "Write your story in Markdown...",
+      placeholder: "Write your story in Markdown…",
       required: true,
     }),
   },

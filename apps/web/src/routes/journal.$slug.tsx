@@ -1,6 +1,11 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
 
-import { formatEditorialDate, getLoomClient, renderMarkdownHtml } from "../lib/loom.ts";
+import {
+  formatCategoryLabel,
+  formatEditorialDate,
+  getLoomClient,
+  renderMarkdownHtml,
+} from "../lib/loom.ts";
 
 export const Route = createFileRoute("/journal/$slug")({
   loader: async ({ params }) => {
@@ -12,6 +17,9 @@ export const Route = createFileRoute("/journal/$slug")({
       return { post: null };
     }
   },
+  head: ({ loaderData }) => ({
+    meta: [{ title: loaderData?.post?.data.title ?? "Post not found" }],
+  }),
   component: JournalPostPage,
 });
 
@@ -25,51 +33,52 @@ function JournalPostPage() {
         <h1 className="text-ink-900 font-serif text-3xl font-normal">Post not found</h1>
         <Link
           to="/journal"
-          className="text-ink-600 hover:text-ink-900 inline-block text-xs tracking-[0.1em] uppercase"
+          className="text-ink-600 hover:text-ink-900 inline-block text-xs hover:underline"
         >
-          ← Journal
+          ← Back to Journal
         </Link>
       </div>
     );
   }
+
+  const formattedDate = formatEditorialDate(post.data.publishedDate);
 
   return (
     <article className="space-y-9">
       <div>
         <Link
           to="/journal"
-          className="text-ink-500 hover:text-ink-900 text-[11px] font-medium tracking-[0.12em] uppercase transition-colors"
+          className="text-ink-500 hover:text-ink-900 focus-visible:outline-ink-900 text-xs transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-4"
         >
           ← Journal
         </Link>
       </div>
 
       <header className="border-rule space-y-4 border-b pb-8">
-        <div className="text-ink-500 flex flex-wrap items-center gap-2 text-[11px] tracking-[0.12em] uppercase">
-          <span>{post.data.category ?? "Journal"}</span>
-          {formatEditorialDate(post.data.publishedDate) ? (
-            <>
-              <span aria-hidden="true">·</span>
-              <span>{formatEditorialDate(post.data.publishedDate)}</span>
-            </>
-          ) : null}
-          {post.data.readingTime ? (
-            <>
-              <span aria-hidden="true">·</span>
-              <span>{post.data.readingTime} min read</span>
-            </>
-          ) : null}
+        <div className="text-ink-500 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-xs">
+          <span>{formatCategoryLabel(post.data.category) ?? "Journal"}</span>
+          <div className="flex items-center gap-3 tabular-nums">
+            {formattedDate ? (
+              <time dateTime={post.data.publishedDate ?? undefined}>{formattedDate}</time>
+            ) : null}
+            {post.data.readingTime ? <span>{post.data.readingTime} min read</span> : null}
+          </div>
         </div>
-        <h1 className="text-ink-900 font-serif text-3xl leading-[1.12] font-normal tracking-[-0.025em] sm:text-[2.6rem]">
+        <h1 className="text-ink-900 font-serif text-3xl leading-[1.12] font-normal tracking-[-0.025em] text-balance sm:text-[2.6rem]">
           {post.data.title}
         </h1>
-        <p className="text-ink-600 font-serif text-xl leading-[1.55] italic">{post.data.excerpt}</p>
+        <p className="text-ink-600 font-serif text-xl leading-[1.55] text-pretty italic">
+          {post.data.excerpt}
+        </p>
       </header>
 
       {post.data.coverImage ? (
         <figure className="space-y-2">
           <img
             src={loom.media.url(post.data.coverImage, { width: 1200, format: "auto" })}
+            width={post.data.coverImage.width ?? 1200}
+            height={post.data.coverImage.height ?? 750}
+            fetchPriority="high"
             alt={post.data.coverImage.alt ?? post.data.title}
             className="w-full object-cover"
           />

@@ -19,9 +19,23 @@ body {
   background-color: var(--color-paper);
   color: var(--color-ink-900);
   font-family: var(--font-sans);
+  font-optical-sizing: auto;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+a,
+button {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  scroll-margin-top: 2rem;
 }
 
 ::selection {

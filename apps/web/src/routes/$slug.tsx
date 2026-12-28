@@ -12,6 +12,13 @@ export const Route = createFileRoute("/$slug")({
       return { page: null };
     }
   },
+  head: ({ loaderData }) => ({
+    meta: [
+      {
+        title: loaderData?.page?.data.seoTitle || loaderData?.page?.data.title || "Page not found",
+      },
+    ],
+  }),
   component: DynamicCmsPage,
 });
 
@@ -28,7 +35,7 @@ function DynamicCmsPage() {
         </p>
         <Link
           to="/"
-          className="text-ink-600 hover:text-ink-900 inline-block text-xs tracking-[0.1em] uppercase"
+          className="text-ink-600 hover:text-ink-900 inline-block text-xs hover:underline"
         >
           ← Home
         </Link>
@@ -39,16 +46,12 @@ function DynamicCmsPage() {
   return (
     <article className="space-y-9">
       <header className="border-rule space-y-3 border-b pb-8">
-        {page.data.eyebrow ? (
-          <p className="text-ink-500 text-[11px] font-medium tracking-[0.12em] uppercase">
-            {page.data.eyebrow}
-          </p>
-        ) : null}
-        <h1 className="text-ink-900 font-serif text-3xl leading-[1.12] font-normal tracking-[-0.025em] sm:text-[2.5rem]">
+        {page.data.eyebrow ? <p className="text-ink-500 text-xs">{page.data.eyebrow}</p> : null}
+        <h1 className="text-ink-900 font-serif text-3xl leading-[1.12] font-normal tracking-[-0.025em] text-balance sm:text-[2.5rem]">
           {page.data.title}
         </h1>
         {page.data.summary ? (
-          <p className="text-ink-600 font-serif text-xl leading-[1.55] italic">
+          <p className="text-ink-600 font-serif text-xl leading-[1.55] text-pretty italic">
             {page.data.summary}
           </p>
         ) : null}
@@ -58,6 +61,9 @@ function DynamicCmsPage() {
         <figure className="space-y-2">
           <img
             src={loom.media.url(page.data.heroImage, { width: 1200, format: "auto" })}
+            width={page.data.heroImage.width ?? 1200}
+            height={page.data.heroImage.height ?? 750}
+            fetchPriority="high"
             alt={page.data.heroImage.alt ?? page.data.title}
             className="w-full object-cover"
           />

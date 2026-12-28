@@ -20,19 +20,44 @@ export function getLoomClient() {
   });
 }
 
+const utcDateFormatter = new Intl.DateTimeFormat("en-US", {
+  month: "long",
+  day: "numeric",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
+const localDateFormatter = new Intl.DateTimeFormat("en-US", {
+  month: "long",
+  day: "numeric",
+  year: "numeric",
+});
+
 export function formatEditorialDate(value?: string | null): string | null {
   if (!value) {
     return null;
   }
-  const parsed = new Date(value);
+  const trimmed = value.trim();
+  const dateOnly = /^\d{4}-\d{2}-\d{2}$/.test(trimmed);
+  const parsed = new Date(dateOnly ? `${trimmed}T00:00:00Z` : trimmed);
   if (Number.isNaN(parsed.getTime())) {
     return value;
   }
-  return parsed.toLocaleDateString("en-US", {
-    month: "long",
-    day: "numeric",
-    year: "numeric",
-  });
+  return dateOnly ? utcDateFormatter.format(parsed) : localDateFormatter.format(parsed);
+}
+
+const CATEGORY_LABELS: Record<string, string> = {
+  craft: "Craft & Design",
+  engineering: "Engineering",
+  announcements: "Announcements",
+  notes: "Field Notes",
+};
+
+export function formatCategoryLabel(category?: string | null): string | null {
+  if (!category) {
+    return null;
+  }
+  return CATEGORY_LABELS[category] ?? `${category.slice(0, 1).toUpperCase()}${category.slice(1)}`;
 }
 
 export function renderMarkdownHtml(markdown: string): string {
@@ -42,15 +67,15 @@ export function renderMarkdownHtml(markdown: string): string {
     .replaceAll(">", "&gt;")
     .replaceAll(
       /^### (.+)$/gm,
-      '<h3 class="mt-9 mb-3 font-serif text-xl font-medium tracking-[-0.015em] text-ink-900">$1</h3>',
+      '<h3 class="mt-9 mb-3 scroll-mt-8 font-serif text-xl font-medium tracking-[-0.015em] text-ink-900 text-balance">$1</h3>',
     )
     .replaceAll(
       /^## (.+)$/gm,
-      '<h2 class="mt-11 mb-3 font-serif text-2xl font-medium tracking-[-0.02em] text-ink-900">$1</h2>',
+      '<h2 class="mt-11 mb-3 scroll-mt-8 font-serif text-2xl font-medium tracking-[-0.02em] text-ink-900 text-balance">$1</h2>',
     )
     .replaceAll(
       /^# (.+)$/gm,
-      '<h1 class="mt-12 mb-4 font-serif text-3xl font-medium tracking-[-0.025em] text-ink-900">$1</h1>',
+      '<h1 class="mt-12 mb-4 scroll-mt-8 font-serif text-3xl font-medium tracking-[-0.025em] text-ink-900 text-balance">$1</h1>',
     )
     .replaceAll(
       /^> (.+)$/gm,

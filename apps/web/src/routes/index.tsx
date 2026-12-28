@@ -1,6 +1,6 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
 
-import { formatEditorialDate, getLoomClient } from "../lib/loom.ts";
+import { formatCategoryLabel, formatEditorialDate, getLoomClient } from "../lib/loom.ts";
 
 export const Route = createFileRoute("/")({
   loader: async () => {
@@ -41,12 +41,14 @@ function HomePage() {
       {settings?.tagline || settings?.description ? (
         <section className="border-rule border-b pb-10">
           {settings.tagline ? (
-            <p className="text-ink-700 font-serif text-lg leading-relaxed italic">
+            <p className="text-ink-700 font-serif text-lg leading-relaxed text-pretty italic">
               {settings.tagline}
             </p>
           ) : null}
           {settings.description ? (
-            <p className="text-ink-500 mt-2 text-sm leading-relaxed">{settings.description}</p>
+            <p className="text-ink-500 mt-2 text-sm leading-relaxed text-pretty">
+              {settings.description}
+            </p>
           ) : null}
         </section>
       ) : null}
@@ -65,27 +67,20 @@ function HomePage() {
       {/* Lead Story */}
       {lead ? (
         <article className="space-y-5">
-          <div className="text-ink-500 flex flex-wrap items-center gap-2 text-[11px] tracking-[0.12em] uppercase">
-            <span>{lead.data.category ?? "Essay"}</span>
+          <div className="text-ink-500 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-xs">
+            <span>{formatCategoryLabel(lead.data.category) ?? "Essay"}</span>
             {formatEditorialDate(lead.data.publishedDate) ? (
-              <>
-                <span aria-hidden="true">·</span>
-                <span>{formatEditorialDate(lead.data.publishedDate)}</span>
-              </>
-            ) : null}
-            {lead.data.readingTime ? (
-              <>
-                <span aria-hidden="true">·</span>
-                <span>{lead.data.readingTime} min read</span>
-              </>
+              <time dateTime={lead.data.publishedDate ?? undefined} className="tabular-nums">
+                {formatEditorialDate(lead.data.publishedDate)}
+              </time>
             ) : null}
           </div>
 
-          <h1 className="text-ink-900 font-serif text-3xl leading-[1.14] font-normal tracking-[-0.025em] sm:text-[2.5rem]">
+          <h1 className="text-ink-900 font-serif text-3xl leading-[1.14] font-normal tracking-[-0.025em] text-balance sm:text-[2.5rem]">
             <Link
               to="/journal/$slug"
               params={{ slug: lead.slug }}
-              className="decoration-ink-900/35 underline-offset-4 hover:underline"
+              className="decoration-ink-900/35 focus-visible:outline-ink-900 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-4"
             >
               {lead.data.title}
             </Link>
@@ -98,13 +93,16 @@ function HomePage() {
                   width: 1200,
                   format: "auto",
                 })}
+                width={lead.data.coverImage.width ?? 1200}
+                height={lead.data.coverImage.height ?? 750}
+                fetchPriority="high"
                 alt={lead.data.coverImage.alt ?? lead.data.title}
                 className="w-full object-cover"
               />
             </Link>
           ) : null}
 
-          <p className="text-ink-600 font-serif text-[1.125rem] leading-[1.7]">
+          <p className="text-ink-600 font-serif text-[1.125rem] leading-[1.7] text-pretty">
             {lead.data.excerpt}
           </p>
 
@@ -112,7 +110,7 @@ function HomePage() {
             <Link
               to="/journal/$slug"
               params={{ slug: lead.slug }}
-              className="text-ink-900 border-ink-900/40 hover:border-ink-900 border-b pb-0.5 text-xs font-medium tracking-[0.06em] uppercase transition-colors"
+              className="text-ink-900 border-ink-900/40 hover:border-ink-900 focus-visible:outline-ink-900 border-b pb-0.5 text-xs font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-4"
             >
               Continue reading
             </Link>
@@ -125,21 +123,20 @@ function HomePage() {
         <section className="border-rule divide-rule divide-y border-t">
           {stream.map((post) => (
             <article key={post.id} className="space-y-3 py-10">
-              <div className="text-ink-500 flex flex-wrap items-center gap-2 text-[11px] tracking-[0.12em] uppercase">
-                <span>{post.data.category ?? "Journal"}</span>
+              <div className="text-ink-500 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-xs">
+                <span>{formatCategoryLabel(post.data.category) ?? "Journal"}</span>
                 {formatEditorialDate(post.data.publishedDate) ? (
-                  <>
-                    <span aria-hidden="true">·</span>
-                    <span>{formatEditorialDate(post.data.publishedDate)}</span>
-                  </>
+                  <time dateTime={post.data.publishedDate ?? undefined} className="tabular-nums">
+                    {formatEditorialDate(post.data.publishedDate)}
+                  </time>
                 ) : null}
               </div>
 
-              <h2 className="text-ink-900 font-serif text-2xl leading-[1.2] font-normal tracking-[-0.02em]">
+              <h2 className="text-ink-900 font-serif text-2xl leading-[1.2] font-normal tracking-[-0.02em] text-balance">
                 <Link
                   to="/journal/$slug"
                   params={{ slug: post.slug }}
-                  className="decoration-ink-900/35 underline-offset-4 hover:underline"
+                  className="decoration-ink-900/35 focus-visible:outline-ink-900 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-4"
                 >
                   {post.data.title}
                 </Link>
@@ -152,13 +149,18 @@ function HomePage() {
                       width: 1000,
                       format: "auto",
                     })}
+                    width={post.data.coverImage.width ?? 1000}
+                    height={post.data.coverImage.height ?? 625}
+                    loading="lazy"
                     alt={post.data.coverImage.alt ?? post.data.title}
                     className="w-full object-cover"
                   />
                 </Link>
               ) : null}
 
-              <p className="text-ink-600 font-serif text-base leading-[1.7]">{post.data.excerpt}</p>
+              <p className="text-ink-600 font-serif text-base leading-[1.7] text-pretty">
+                {post.data.excerpt}
+              </p>
             </article>
           ))}
         </section>
@@ -167,20 +169,22 @@ function HomePage() {
       {/* Minimal Pages Index */}
       {pages.length > 0 ? (
         <section className="border-rule space-y-4 border-t pt-10">
-          <p className="text-ink-500 text-[11px] font-medium tracking-[0.12em] uppercase">Pages</p>
+          <h2 className="text-ink-500 text-xs font-medium">Pages</h2>
           <ul className="divide-rule divide-y">
             {pages.map((page) => (
               <li key={page.id} className="py-3.5">
                 <Link
                   to="/$slug"
                   params={{ slug: page.slug }}
-                  className="group flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-6"
+                  className="group focus-visible:outline-ink-900 flex flex-col gap-1 focus-visible:outline-2 focus-visible:outline-offset-4 sm:flex-row sm:items-baseline sm:justify-between sm:gap-6"
                 >
-                  <span className="text-ink-900 font-serif text-lg font-normal group-hover:underline">
+                  <span className="text-ink-900 shrink-0 font-serif text-lg font-normal group-hover:underline">
                     {page.data.title}
                   </span>
                   {page.data.summary ? (
-                    <span className="text-ink-500 truncate text-xs">{page.data.summary}</span>
+                    <span className="text-ink-500 min-w-0 truncate text-xs">
+                      {page.data.summary}
+                    </span>
                   ) : null}
                 </Link>
               </li>
