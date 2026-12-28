@@ -1,0 +1,256 @@
+/// Studio SPA state, routes, pending RPC tracking, and pure helpers (`caps: []`).
+namespace loom_studio
+
+@derive(Copy, Eq, Show)
+pub enum Route {
+    Dashboard
+    CollectionList(u32)
+    EntryNew(u32)
+    EntryEdit(u32)
+    GlobalEdit(u32)
+    Media
+    ApiKeys
+}
+
+@derive(Copy, Eq, Show)
+pub enum RpcKind {
+    Session
+    SendOtp
+    VerifyOtp
+    SignOut
+    Schema
+    Stats
+    ListEntries
+    ListRelations
+    GetEntry
+    SaveEntry
+    DeleteEntry
+    ListRevisions
+    RestoreRevision
+    GetGlobal
+    SaveGlobal
+    ListMedia
+    UpdateMedia
+    DeleteMedia
+    ListApiKeys
+    CreateApiKey
+    RevokeApiKey
+    RenderMarkdown
+}
+
+pub struct InFlight {
+    pub req_id: u32
+    pub kind: RpcKind
+}
+
+pub struct StudioState {
+    pub path: str
+    pub route: Route
+    pub active_entry_id: str
+
+    // Auth
+    pub auth_checked: bool
+    pub dev_mode: bool
+    pub user: Option<loom_wire.UserDto>
+    pub auth_email: str
+    pub auth_code: str
+    pub auth_step_otp: bool
+    pub auth_dev_code: str
+    pub auth_error: str
+    pub auth_busy: bool
+
+    // Schema & Dashboard
+    pub schema: Option<loom_wire.SchemaManifest>
+    pub stats: Option<loom_wire.DashboardStats>
+
+    // Collection list & filters
+    pub entries: Vec<loom_wire.EntryDto>
+    pub entries_total: i64
+    pub list_search: str
+    pub list_status: str
+
+    // Entry editor
+    pub editor_id: str
+    pub editor_status: str
+    pub editor_fields: Vec<loom_wire.FieldValue>
+    pub editor_slug_touched: bool
+    pub editor_dirty: bool
+    pub editor_saving: bool
+    pub editor_preview_mode: bool
+    pub editor_preview_html: str
+    pub editor_error: str
+    pub relation_options: Vec<loom_wire.EntryDto>
+
+    // Revisions modal
+    pub revisions_open: bool
+    pub revisions: Vec<loom_wire.RevisionDto>
+
+    // Globals editor
+    pub global_fields: Vec<loom_wire.FieldValue>
+    pub global_saving: bool
+
+    // Media & Picker
+    pub media: Vec<loom_wire.MediaDto>
+    pub media_search: str
+    pub media_picker_field: str
+    pub media_edit_id: str
+    pub media_edit_alt: str
+    pub media_edit_folder: str
+
+    // API Keys
+    pub api_keys: Vec<loom_wire.ApiKeyDto>
+    pub new_key_name: str
+    pub new_key_drafts: bool
+    pub revealed_key: str
+
+    // Command Palette & Toast
+    pub cmd_open: bool
+    pub cmd_query: str
+    pub toast_kind: str
+    pub toast_msg: str
+
+    // RPC bookkeeping
+    pub next_req_id: u32
+    pub pending: Vec<InFlight>
+}
+
+pub fn StudioState.open(init_raw: str) -> StudioState {
+    let initial_path = if init_raw.trim().is_empty() { "/studio" } else { init_raw.trim() }
+    StudioState {
+        path: initial_path
+        route: .Dashboard
+        active_entry_id: ""
+        auth_checked: false
+        dev_mode: false
+        user: .None
+        auth_email: ""
+        auth_code: ""
+        auth_step_otp: false
+        auth_dev_code: ""
+        auth_error: ""
+        auth_busy: false
+        schema: .None
+        stats: .None
+        entries: []
+        entries_total: 0i64
+        list_search: ""
+        list_status: ""
+        editor_id: ""
+        editor_status: "draft"
+        editor_fields: []
+        editor_slug_touched: false
+        editor_dirty: false
+        editor_saving: false
+        editor_preview_mode: false
+        editor_preview_html: ""
+        editor_error: ""
+        relation_options: []
+        revisions_open: false
+        revisions: []
+        global_fields: []
+        global_saving: false
+        media: []
+        media_search: ""
+        media_picker_field: ""
+        media_edit_id: ""
+        media_edit_alt: ""
+        media_edit_folder: ""
+        api_keys: []
+        new_key_name: ""
+        new_key_drafts: false
+        revealed_key: ""
+        cmd_open: false
+        cmd_query: ""
+        toast_kind: "ok"
+        toast_msg: ""
+        next_req_id: 10u32
+        pending: []
+    }
+}
+
+pub fn col_slug_at(s: StudioState, idx: u32) -> str {
+    let .Some(sc) = s.schema else { return "" }
+    let i = idx.to_u64()
+    if i < sc.collections.len() { sc.collections[i].slug.clone() } else { "" }
+}
+
+pub fn glob_slug_at(s: StudioState, idx: u32) -> str {
+    let .Some(sc) = s.schema else { return "" }
+    let i = idx.to_u64()
+    if i < sc.globals.len() { sc.globals[i].slug.clone() } else { "" }
+}
+
+pub fn find_col_idx(s: StudioState, slug: str) -> Option<u32> {
+    let .Some(sc) = s.schema else { return .None }
+    for i in 0u64..sc.collections.len() {
+        if sc.collections[i].slug == slug { return .Some(i.to_u32()) }
+    }
+    .None
+}
+
+pub fn find_glob_idx(s: StudioState, slug: str) -> Option<u32> {
+    let .Some(sc) = s.schema else { return .None }
+    for i in 0u64..sc.globals.len() {
+        if sc.globals[i].slug == slug { return .Some(i.to_u32()) }
+    }
+    .None
+}
+
+pub fn parse_studio_route(s: StudioState, path: str) -> (Route, str) {
+    let p = path.trim()
+    if p == "/studio/media" { return (.Media, "") }
+    if p == "/studio/api-keys" { return (.ApiKeys, "") }
+    if p.starts_with("/studio/globals/") {
+        let slug = p[16u64..p.len()].clone()
+        if find_glob_idx(s, slug) is .Some(idx) { return (.GlobalEdit(idx), "") }
+    }
+    if p.starts_with("/studio/collections/") {
+        let rest = p[20u64..p.len()].clone()
+        let parts = rest.split("/")
+        if parts.len() >= 1u64 {
+            if find_col_idx(s, parts[0]) is .Some(idx) {
+                if parts.len() == 1u64 || parts[1].is_empty() {
+                    return (.CollectionList(idx), "")
+                }
+                if parts[1] == "new" {
+                    return (.EntryNew(idx), "")
+                }
+                return (.EntryEdit(idx), parts[1].clone())
+            }
+        }
+    }
+    (.Dashboard, "")
+}
+
+pub fn route_url(s: StudioState, r: Route, entry_id: str) -> str {
+    match r {
+        .Dashboard => "/studio",
+        .CollectionList(i) => "/studio/collections/${col_slug_at(s, i)}",
+        .EntryNew(i) => "/studio/collections/${col_slug_at(s, i)}/new",
+        .EntryEdit(i) => "/studio/collections/${col_slug_at(s, i)}/$entry_id",
+        .GlobalEdit(i) => "/studio/globals/${glob_slug_at(s, i)}",
+        .Media => "/studio/media",
+        .ApiKeys => "/studio/api-keys",
+    }
+}
+
+pub fn slugify_client(raw: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(raw.len())
+    let prev_dash = true
+    for i in 0u64..raw.len() {
+        let b = raw.byte(i)
+        let lower: u8 = if b >= 'A' && b <= 'Z' { b + 32u8 } else { b }
+        let ok = (lower >= 'a' && lower <= 'z') || (lower >= '0' && lower <= '9')
+        if ok {
+            out.push_byte(lower)
+            prev_dash = false
+        } else if !prev_dash {
+            out.push_byte('-')
+            prev_dash = true
+        }
+    }
+    let s = std.text.from_utf8_lossy(out.view_of())
+    let end = s.len()
+    while end > 0u64 && s.byte(end - 1u64) == '-' { end -= 1u64 }
+    s[0u64..end].clone()
+}

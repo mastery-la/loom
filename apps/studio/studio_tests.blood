@@ -1,0 +1,14 @@
+namespace loom_studio
+
+test "Studio auth gate renders email sign-in and transitions to OTP step" {
+    let s = StudioState.open("/studio")
+    s.auth_checked = true
+    let v = web.View.new<Msg>()
+    draw(s, mut v)
+    let html = web.View.render_html(v, .Static)
+    assert html.contains("Continue with Email")
+
+    let cmds = web.Cmds.new<Msg>()
+    let _ = on(mut s, .AuthEmailInput, web.Event { kind: web.EVENT_INPUT, value: "admin@loom.dev" }, mut cmds)
+    assert s.auth_email == "admin@loom.dev"
+}

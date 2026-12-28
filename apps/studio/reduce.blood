@@ -1,0 +1,681 @@
+/// Studio SPA messages, RPC dispatch (`LOOM` v1 binary wire), and event reducers.
+namespace loom_studio
+
+@derive(Copy, Eq, Show)
+pub enum Msg {
+    NoOp
+    // Auth
+    AuthEmailInput
+    AuthCodeInput
+    AuthSendOtp
+    AuthVerifyOtp
+    AuthBackToEmail
+    AuthSignOut
+    // Navigation
+    Nav(Route)
+    OpenEntry(u32, u32) // (col_idx, row_idx in entries)
+    OpenRecent(u32)     // row_idx in stats.recent
+    // Collection List
+    ListSearchInput
+    ListStatusSet(u8) // 0=all, 1=published, 2=draft, 3=archived
+    // Entry Editor
+    FieldInput(u32)
+    FieldToggle(u32)
+    EditorStatusSet(u8) // 0=draft, 1=published, 2=archived
+    EditorTabWrite
+    EditorTabPreview
+    EditorSave
+    EditorSavePublish
+    EditorDelete
+    // Revisions
+    OpenRevisions
+    CloseRevisions
+    RestoreRevision(u32)
+    // Globals
+    GlobalFieldInput(u32)
+    GlobalSave
+    // Media & Picker
+    MediaSearchInput
+    OpenMediaPicker(u32) // field idx
+    CloseMediaPicker
+    PickMedia(u32) // media idx
+    ClearMediaField(u32)
+    OpenMediaEdit(u32)
+    CloseMediaEdit
+    MediaEditAltInput
+    MediaEditFolderInput
+    SaveMediaEdit
+    DeleteMedia(u32)
+    CopyMediaUrl(u32)
+    // API Keys
+    KeyNameInput
+    KeyToggleDrafts
+    CreateApiKey
+    RevokeApiKey(u32)
+    CopyRevealedKey
+    CloseRevealedKey
+    // Command Palette & Toast
+    OpenCmd
+    CloseCmd
+    CmdQueryInput
+    DismissToast
+}
+
+priv fn send_rpc(mut s: StudioState, kind: RpcKind, req: loom_wire.StudioReq, mut cmds: web.Cmds<Msg>) {
+    let id = s.next_req_id
+    s.next_req_id += 1u32
+    s.pending.push(InFlight { req_id: id, kind })
+    let hdrs: Vec<web.Header> = [
+        web.Header.new("content-type", "application/x-loom-wire-b64"),
+    ]
+    let freq = web.FetchReq {
+        method: "POST"
+        url: "/api/rpc"
+        headers: move hdrs
+        body: req.encode_b64()
+    }
+    cmds.fetch(id, freq)
+}
+
+priv fn take_pending(mut s: StudioState, req_id: u32) -> Option<RpcKind> {
+    for i in 0u64..s.pending.len() {
+        if s.pending[i].req_id == req_id {
+            let k = s.pending[i].kind
+            let _ = try s.pending.remove(i)
+            return .Some(k)
+        }
+    }
+    .None
+}
+
+priv fn set_toast(mut s: StudioState, kind: str, msg: str) {
+    s.toast_kind = kind.clone()
+    s.toast_msg = msg.clone()
+}
+
+priv fn init_default_fields(fields: [loom_wire.FieldMeta]) -> Vec<loom_wire.FieldValue> {
+    let out: Vec<loom_wire.FieldValue> = Vec.with_capacity<loom_wire.FieldValue>(fields.len())
+    for i in 0u64..fields.len() {
+        out.push(loom_wire.FieldValue {
+            name: fields[i].name.clone()
+            value: fields[i].default_value.clone()
+        })
+    }
+    out
+}
+
+priv fn load_route_data(mut s: StudioState, mut cmds: web.Cmds<Msg>) {
+    match s.route {
+        .Dashboard => {
+            cmds.set_title("Loom Studio")
+            send_rpc(mut s, .Stats, .GetStats, mut cmds)
+        }
+        .CollectionList(ci) => {
+            let slug = col_slug_at(s, ci)
+            cmds.set_title("$slug — Loom Studio")
+            let st: Option<str> = if s.list_status.is_empty() { .None } else { .Some(s.list_status.clone()) }
+            let q: Option<str> = if s.list_search.trim().is_empty() { .None } else { .Some(s.list_search.trim()) }
+            send_rpc(mut s, .ListEntries, .ListEntries { collection: slug, status: st, search: q, limit: 100i64, offset: 0i64 }, mut cmds)
+        }
+        .EntryNew(ci) => {
+            cmds.set_title("New Entry — Loom Studio")
+            s.editor_id = ""
+            s.editor_status = "draft"
+            s.editor_slug_touched = false
+            s.editor_dirty = false
+            s.editor_preview_mode = false
+            s.editor_preview_html = ""
+            s.editor_error = ""
+            let rels: Vec<str> = []
+            if s.schema is .Some(sc) {
+                let i = ci.to_u64()
+                if i < sc.collections.len() {
+                    s.editor_fields = init_default_fields(sc.collections[i].fields.view_of())
+                    for f in 0u64..sc.collections[i].fields.len() {
+                        let rel = sc.collections[i].fields[f].relation_collection.clone()
+                        if !rel.is_empty() { rels.push(rel) }
+                    }
+                }
+            }
+            for r in 0u64..rels.len() {
+                send_rpc(mut s, .ListRelations, .ListEntries { collection: rels[r].clone(), status: .None, search: .None, limit: 100i64, offset: 0i64 }, mut cmds)
+            }
+        }
+        .EntryEdit(ci) => {
+            let slug = col_slug_at(s, ci)
+            cmds.set_title("Edit — Loom Studio")
+            s.editor_id = s.active_entry_id.clone()
+            s.editor_slug_touched = true
+            s.editor_dirty = false
+            s.editor_preview_mode = false
+            s.editor_preview_html = ""
+            s.editor_error = ""
+            send_rpc(mut s, .GetEntry, .GetEntry { collection: slug, id: s.active_entry_id.clone() }, mut cmds)
+            let rels: Vec<str> = []
+            if s.schema is .Some(sc) {
+                let i = ci.to_u64()
+                if i < sc.collections.len() {
+                    for f in 0u64..sc.collections[i].fields.len() {
+                        let rel = sc.collections[i].fields[f].relation_collection.clone()
+                        if !rel.is_empty() { rels.push(rel) }
+                    }
+                }
+            }
+            for r in 0u64..rels.len() {
+                send_rpc(mut s, .ListRelations, .ListEntries { collection: rels[r].clone(), status: .None, search: .None, limit: 100i64, offset: 0i64 }, mut cmds)
+            }
+        }
+        .GlobalEdit(gi) => {
+            let slug = glob_slug_at(s, gi)
+            cmds.set_title("$slug — Loom Studio")
+            send_rpc(mut s, .GetGlobal, .GetGlobal { slug }, mut cmds)
+        }
+        .Media => {
+            cmds.set_title("Media Library — Loom Studio")
+            let q: Option<str> = if s.media_search.trim().is_empty() { .None } else { .Some(s.media_search.trim()) }
+            send_rpc(mut s, .ListMedia, .ListMedia { search: q, folder: .None, limit: 80i64 }, mut cmds)
+        }
+        .ApiKeys => {
+            cmds.set_title("API Keys — Loom Studio")
+            send_rpc(mut s, .ListApiKeys, .ListApiKeys, mut cmds)
+        }
+    }
+}
+
+priv fn navigate(mut s: StudioState, to: Route, entry_id: str, push: bool, mut cmds: web.Cmds<Msg>) {
+    s.route = to
+    s.active_entry_id = entry_id.clone()
+    s.revisions_open = false
+    s.media_picker_field = ""
+    s.cmd_open = false
+    let url = route_url(s, to, entry_id)
+    s.path = url.clone()
+    if push { cmds.push_state(url) }
+    load_route_data(mut s, mut cmds)
+}
+
+pub fn init(mut s: StudioState, mut cmds: web.Cmds<Msg>) {
+    cmds.subscribe(1u32, "popstate")
+    cmds.subscribe(2u32, "keydown")
+    cmds.set_title("Loom Studio")
+    send_rpc(mut s, .Session, .GetSession, mut cmds)
+}
+
+priv fn save_editor(mut s: StudioState, override_status: Option<str>, mut cmds: web.Cmds<Msg>) {
+    let (ci, is_new) = match s.route {
+        .EntryNew(i) => (i, true),
+        .EntryEdit(i) => (i, false),
+        _ => return,
+    }
+    let col = col_slug_at(s, ci)
+    if override_status is .Some(st) { s.editor_status = st.clone() }
+    s.editor_saving = true
+    s.editor_error = ""
+    let title_f = if col == "authors" { "name" } else { "title" }
+    let title_val = loom_wire.field_get(s.editor_fields.view_of(), title_f)
+    let slug_val = loom_wire.field_get(s.editor_fields.view_of(), "slug")
+    if is_new {
+        send_rpc(
+            mut s,
+            .SaveEntry,
+            .CreateEntry {
+                collection: col
+                title: title_val
+                slug: slug_val
+                status: .Some(s.editor_status.clone())
+                fields: s.editor_fields.clone()
+            },
+            mut cmds,
+        )
+    } else {
+        send_rpc(
+            mut s,
+            .SaveEntry,
+            .UpdateEntry {
+                collection: col
+                id: s.editor_id.clone()
+                title: title_val
+                slug: slug_val
+                status: .Some(s.editor_status.clone())
+                fields: s.editor_fields.clone()
+            },
+            mut cmds,
+        )
+    }
+}
+
+pub fn on(mut s: StudioState, move msg: Msg, ev: web.Event, mut cmds: web.Cmds<Msg>) -> bool {
+    match msg {
+        .NoOp => false,
+        .AuthEmailInput => { s.auth_email = ev.value.clone(); s.auth_error = ""; true }
+        .AuthCodeInput => { s.auth_code = ev.value.clone(); s.auth_error = ""; true }
+        .AuthSendOtp => {
+            if s.auth_email.trim().is_empty() { s.auth_error = "Enter your email address."; return true }
+            s.auth_busy = true
+            s.auth_error = ""
+            send_rpc(mut s, .SendOtp, .SendOtp { email: s.auth_email.trim() }, mut cmds)
+            true
+        }
+        .AuthVerifyOtp => {
+            if s.auth_code.trim().len() != 6u64 { s.auth_error = "Enter the 6-digit code."; return true }
+            s.auth_busy = true
+            s.auth_error = ""
+            send_rpc(mut s, .VerifyOtp, .VerifyOtp { email: s.auth_email.trim(), code: s.auth_code.trim() }, mut cmds)
+            true
+        }
+        .AuthBackToEmail => { s.auth_step_otp = false; s.auth_code = ""; s.auth_error = ""; true }
+        .AuthSignOut => {
+            send_rpc(mut s, .SignOut, .SignOut, mut cmds)
+            true
+        }
+        .Nav(to) => {
+            s.list_search = ""
+            s.list_status = ""
+            navigate(mut s, to, "", true, mut cmds)
+            true
+        }
+        .OpenEntry(ci, row_i) => {
+            let idx = row_i.to_u64()
+            if idx < s.entries.len() {
+                let id = s.entries[idx].id.clone()
+                navigate(mut s, .EntryEdit(ci), id, true, mut cmds)
+                return true
+            }
+            false
+        }
+        .OpenRecent(row_i) => {
+            let idx = row_i.to_u64()
+            if s.stats is .Some(st) && idx < st.recent.len() {
+                let col = st.recent[idx].collection.clone()
+                let id = st.recent[idx].id.clone()
+                if find_col_idx(s, col) is .Some(ci) {
+                    navigate(mut s, .EntryEdit(ci), id, true, mut cmds)
+                    return true
+                }
+            }
+            false
+        }
+        .ListSearchInput => {
+            s.list_search = ev.value.clone()
+            load_route_data(mut s, mut cmds)
+            true
+        }
+        .ListStatusSet(code) => {
+            s.list_status = if code == 1u8 { "published" } else if code == 2u8 { "draft" } else if code == 3u8 { "archived" } else { "" }
+            load_route_data(mut s, mut cmds)
+            true
+        }
+        .FieldInput(fi) => {
+            let i = fi.to_u64()
+            if i < s.editor_fields.len() {
+                let fname = s.editor_fields[i].name.clone()
+                s.editor_fields[i].value = ev.value.clone()
+                s.editor_dirty = true
+                if fname == "slug" { s.editor_slug_touched = true }
+                if !s.editor_slug_touched && (fname == "title" || fname == "name") {
+                    loom_wire.field_set(mut s.editor_fields, "slug", slugify_client(ev.value))
+                }
+                return true
+            }
+            false
+        }
+        .FieldToggle(fi) => {
+            let i = fi.to_u64()
+            if i < s.editor_fields.len() {
+                let cur = s.editor_fields[i].value == "true"
+                s.editor_fields[i].value = if cur { "false" } else { "true" }
+                s.editor_dirty = true
+                return true
+            }
+            false
+        }
+        .EditorStatusSet(code) => {
+            s.editor_status = if code == 1u8 { "published" } else if code == 2u8 { "archived" } else { "draft" }
+            s.editor_dirty = true
+            true
+        }
+        .EditorTabWrite => { s.editor_preview_mode = false; true }
+        .EditorTabPreview => {
+            s.editor_preview_mode = true
+            let md_text = loom_wire.field_get_or(s.editor_fields.view_of(), "body", "")
+            send_rpc(mut s, .RenderMarkdown, .RenderMarkdown { markdown: md_text }, mut cmds)
+            true
+        }
+        .EditorSave => { save_editor(mut s, .None, mut cmds); true }
+        .EditorSavePublish => { save_editor(mut s, .Some("published"), mut cmds); true }
+        .EditorDelete => {
+            if s.route is .EntryEdit(ci) && !s.editor_id.is_empty() {
+                send_rpc(mut s, .DeleteEntry, .DeleteEntry { collection: col_slug_at(s, ci), id: s.editor_id.clone() }, mut cmds)
+                return true
+            }
+            false
+        }
+        .OpenRevisions => {
+            if s.route is .EntryEdit(ci) && !s.editor_id.is_empty() {
+                s.revisions_open = true
+                send_rpc(mut s, .ListRevisions, .ListRevisions { collection: col_slug_at(s, ci), id: s.editor_id.clone() }, mut cmds)
+                return true
+            }
+            false
+        }
+        .CloseRevisions => { s.revisions_open = false; true }
+        .RestoreRevision(ri) => {
+            let idx = ri.to_u64()
+            if s.route is .EntryEdit(ci) && idx < s.revisions.len() {
+                let rev_id = s.revisions[idx].id.clone()
+                send_rpc(mut s, .RestoreRevision, .RestoreRevision { collection: col_slug_at(s, ci), id: s.editor_id.clone(), revision_id: rev_id }, mut cmds)
+                return true
+            }
+            false
+        }
+        .GlobalFieldInput(fi) => {
+            let i = fi.to_u64()
+            if i < s.global_fields.len() {
+                s.global_fields[i].value = ev.value.clone()
+                return true
+            }
+            false
+        }
+        .GlobalSave => {
+            if s.route is .GlobalEdit(gi) {
+                s.global_saving = true
+                send_rpc(mut s, .SaveGlobal, .SaveGlobal { slug: glob_slug_at(s, gi), fields: s.global_fields.clone() }, mut cmds)
+                return true
+            }
+            false
+        }
+        .MediaSearchInput => {
+            s.media_search = ev.value.clone()
+            load_route_data(mut s, mut cmds)
+            true
+        }
+        .OpenMediaPicker(fi) => {
+            let i = fi.to_u64()
+            if i < s.editor_fields.len() {
+                s.media_picker_field = s.editor_fields[i].name.clone()
+                send_rpc(mut s, .ListMedia, .ListMedia { search: .None, folder: .None, limit: 80i64 }, mut cmds)
+                return true
+            }
+            false
+        }
+        .CloseMediaPicker => { s.media_picker_field = ""; true }
+        .PickMedia(mi) => {
+            let idx = mi.to_u64()
+            if idx < s.media.len() && !s.media_picker_field.is_empty() {
+                let mid = s.media[idx].id.clone()
+                let target = s.media_picker_field.clone()
+                loom_wire.field_set(mut s.editor_fields, target, mid)
+                s.editor_dirty = true
+                s.media_picker_field = ""
+                return true
+            }
+            false
+        }
+        .ClearMediaField(fi) => {
+            let i = fi.to_u64()
+            if i < s.editor_fields.len() {
+                s.editor_fields[i].value = ""
+                s.editor_dirty = true
+                return true
+            }
+            false
+        }
+        .OpenMediaEdit(mi) => {
+            let idx = mi.to_u64()
+            if idx < s.media.len() {
+                s.media_edit_id = s.media[idx].id.clone()
+                s.media_edit_alt = s.media[idx].alt.clone()
+                s.media_edit_folder = s.media[idx].folder.clone()
+                return true
+            }
+            false
+        }
+        .CloseMediaEdit => { s.media_edit_id = ""; true }
+        .MediaEditAltInput => { s.media_edit_alt = ev.value.clone(); true }
+        .MediaEditFolderInput => { s.media_edit_folder = ev.value.clone(); true }
+        .SaveMediaEdit => {
+            if !s.media_edit_id.is_empty() {
+                send_rpc(mut s, .UpdateMedia, .UpdateMedia {
+                    id: s.media_edit_id.clone(),
+                    alt: .Some(s.media_edit_alt.clone()),
+                    folder: .Some(s.media_edit_folder.clone()),
+                }, mut cmds)
+                return true
+            }
+            false
+        }
+        .DeleteMedia(mi) => {
+            let idx = mi.to_u64()
+            if idx < s.media.len() {
+                send_rpc(mut s, .DeleteMedia, .DeleteMedia { id: s.media[idx].id.clone() }, mut cmds)
+                return true
+            }
+            false
+        }
+        .CopyMediaUrl(mi) => {
+            let idx = mi.to_u64()
+            if idx < s.media.len() {
+                cmds.clipboard_write(s.media[idx].url.clone())
+                set_toast(mut s, "ok", "Copied media URL to clipboard.")
+                return true
+            }
+            false
+        }
+        .KeyNameInput => { s.new_key_name = ev.value.clone(); true }
+        .KeyToggleDrafts => { s.new_key_drafts = !s.new_key_drafts; true }
+        .CreateApiKey => {
+            if s.new_key_name.trim().is_empty() {
+                set_toast(mut s, "error", "Enter a key name first.")
+                return true
+            }
+            let scopes: Vec<str> = if s.new_key_drafts { ["read:published", "read:drafts"] } else { ["read:published"] }
+            send_rpc(mut s, .CreateApiKey, .CreateApiKey { name: s.new_key_name.trim(), scopes: move scopes }, mut cmds)
+            true
+        }
+        .RevokeApiKey(ki) => {
+            let idx = ki.to_u64()
+            if idx < s.api_keys.len() {
+                send_rpc(mut s, .RevokeApiKey, .RevokeApiKey { id: s.api_keys[idx].id.clone() }, mut cmds)
+                return true
+            }
+            false
+        }
+        .CopyRevealedKey => {
+            if !s.revealed_key.is_empty() {
+                cmds.clipboard_write(s.revealed_key.clone())
+                set_toast(mut s, "ok", "API key copied to clipboard.")
+            }
+            true
+        }
+        .CloseRevealedKey => { s.revealed_key = ""; true }
+        .OpenCmd => {
+            s.cmd_open = true
+            s.cmd_query = ""
+            cmds.focus_sel("#lm-cmd-input")
+            true
+        }
+        .CloseCmd => { s.cmd_open = false; s.cmd_query = ""; true }
+        .CmdQueryInput => { s.cmd_query = ev.value.clone(); true }
+        .DismissToast => { s.toast_msg = ""; true }
+    }
+}
+
+pub fn notify(mut s: StudioState, ev: web.HostEvent, mut cmds: web.Cmds<Msg>) -> bool {
+    match ev {
+        .PopState(path) => {
+            let (r, eid) = parse_studio_route(s, path)
+            navigate(mut s, r, eid, false, mut cmds)
+            true
+        }
+        .WindowKey(_req_id, ke) => {
+            // Cmd+K (meta=8) or Ctrl+K (ctrl=2) opens Spotlight instantly
+            let has_mod = (ke.mods & 8u32) != 0u32 || (ke.mods & 2u32) != 0u32
+            if has_mod && (ke.key == "k" || ke.key == "K") {
+                if s.user is .Some(_) {
+                    s.cmd_open = !s.cmd_open
+                    s.cmd_query = ""
+                    if s.cmd_open { cmds.focus_sel("#lm-cmd-input") }
+                    return true
+                }
+            }
+            if ke.key == "Escape" {
+                if s.cmd_open { s.cmd_open = false; return true }
+                if s.revisions_open { s.revisions_open = false; return true }
+                if !s.media_picker_field.is_empty() { s.media_picker_field = ""; return true }
+                if !s.media_edit_id.is_empty() { s.media_edit_id = ""; return true }
+                if !s.revealed_key.is_empty() { s.revealed_key = ""; return true }
+            }
+            false
+        }
+        .Port(pe) => {
+            if pe.event == "uploaded" {
+                set_toast(mut s, "ok", "Uploaded media asset.")
+                send_rpc(mut s, .ListMedia, .ListMedia { search: .None, folder: .None, limit: 80i64 }, mut cmds)
+                return true
+            }
+            if pe.event == "upload_error" {
+                set_toast(mut s, "error", pe.data)
+                return true
+            }
+            false
+        }
+        .FetchErr(req_id, msg) => {
+            let _ = take_pending(mut s, req_id)
+            s.auth_busy = false
+            s.editor_saving = false
+            s.global_saving = false
+            set_toast(mut s, "error", "Network error: $msg")
+            true
+        }
+        .FetchOk(req_id, reply) => {
+            let .Some(kind) = take_pending(mut s, req_id) else { return false }
+            let decoded = try loom_wire.StudioRes.decode_b64(reply.body)
+            let .Ok(res) = decoded else {
+                s.auth_busy = false
+                s.editor_saving = false
+                s.global_saving = false
+                set_toast(mut s, "error", "Invalid server wire response (HTTP ${reply.status}).")
+                return true
+            }
+            if res is .Err { status: _, code: _, message } {
+                s.auth_busy = false
+                s.editor_saving = false
+                s.global_saving = false
+                match kind {
+                    .SendOtp | .VerifyOtp => s.auth_error = message.clone(),
+                    .SaveEntry => { s.editor_error = message.clone(); set_toast(mut s, "error", message) }
+                    _ => set_toast(mut s, "error", message),
+                }
+                return true
+            }
+            match res {
+                .Session { user, dev_mode } => {
+                    s.auth_checked = true
+                    s.dev_mode = dev_mode
+                    s.auth_busy = false
+                    let signed_in = user is .Some(_)
+                    s.user = move user
+                    if signed_in {
+                        send_rpc(mut s, .Schema, .GetSchema, mut cmds)
+                    }
+                    true
+                }
+                .OtpSent { dev_code } => {
+                    s.auth_busy = false
+                    s.auth_step_otp = true
+                    s.auth_dev_code = dev_code ?? ""
+                    s.auth_error = ""
+                    true
+                }
+                .Schema(manifest) => {
+                    s.schema = .Some(move manifest)
+                    let (r, eid) = parse_studio_route(s, s.path)
+                    navigate(mut s, r, eid, false, mut cmds)
+                    true
+                }
+                .Stats(st) => { s.stats = .Some(move st); true }
+                .EntryList { entries, total } => {
+                    if kind == .ListRelations {
+                        s.relation_options = move entries
+                    } else {
+                        s.entries = move entries
+                        s.entries_total = total
+                    }
+                    true
+                }
+                .Entry(e) => {
+                    s.editor_saving = false
+                    s.editor_id = e.id.clone()
+                    s.editor_status = e.status.clone()
+                    s.editor_fields = e.fields.clone()
+                    s.editor_dirty = false
+                    s.editor_slug_touched = true
+                    s.revisions_open = false
+                    if kind == .SaveEntry {
+                        set_toast(mut s, "ok", "Saved '${e.title}'.")
+                        if s.route is .EntryNew(ci) {
+                            s.route = .EntryEdit(ci)
+                            s.active_entry_id = e.id.clone()
+                            cmds.replace_state(route_url(s, .EntryEdit(ci), e.id))
+                        }
+                    } else if kind == .RestoreRevision {
+                        set_toast(mut s, "ok", "Restored revision.")
+                    }
+                    true
+                }
+                .RevisionList(revs) => { s.revisions = move revs; true }
+                .Global(g) => {
+                    s.global_saving = false
+                    s.global_fields = g.fields.clone()
+                    if kind == .SaveGlobal { set_toast(mut s, "ok", "Saved global settings.") }
+                    true
+                }
+                .MediaList(ms) => { s.media = move ms; true }
+                .Media(_) => {
+                    s.media_edit_id = ""
+                    set_toast(mut s, "ok", "Updated media asset.")
+                    send_rpc(mut s, .ListMedia, .ListMedia { search: .None, folder: .None, limit: 80i64 }, mut cmds)
+                    true
+                }
+                .ApiKeyList(ks) => { s.api_keys = move ks; true }
+                .ApiKeyCreated { key: _, plaintext } => {
+                    s.new_key_name = ""
+                    s.new_key_drafts = false
+                    s.revealed_key = plaintext
+                    send_rpc(mut s, .ListApiKeys, .ListApiKeys, mut cmds)
+                    true
+                }
+                .Html(h) => { s.editor_preview_html = h; true }
+                .Ok => {
+                    if kind == .SignOut {
+                        s.user = .None
+                        s.auth_step_otp = false
+                        s.auth_code = ""
+                        s.auth_dev_code = ""
+                        return true
+                    }
+                    if kind == .DeleteEntry {
+                        set_toast(mut s, "ok", "Entry deleted.")
+                        if s.route is .EntryEdit(ci) {
+                            navigate(mut s, .CollectionList(ci), "", true, mut cmds)
+                        }
+                        return true
+                    }
+                    if kind == .DeleteMedia {
+                        set_toast(mut s, "ok", "Media deleted.")
+                        send_rpc(mut s, .ListMedia, .ListMedia { search: .None, folder: .None, limit: 80i64 }, mut cmds)
+                        return true
+                    }
+                    if kind == .RevokeApiKey {
+                        set_toast(mut s, "ok", "API key revoked.")
+                        send_rpc(mut s, .ListApiKeys, .ListApiKeys, mut cmds)
+                        return true
+                    }
+                    true
+                }
+                _ => false,
+            }
+        }
+        _ => false,
+    }
+}

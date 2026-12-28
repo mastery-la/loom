@@ -502,3 +502,23 @@ pub fn StudioRes.decode(d: [u8]) -> StudioRes fails { WireError } {
     if tag == 16u8 { return .Html(r.str(d)?) }
     fail .InvalidTag
 }
+
+pub fn StudioReq.encode_b64(req: StudioReq) -> str {
+    let bytes = req.encode()
+    std.enc.base64_str(bytes.view_of(), .Standard)
+}
+
+pub fn StudioReq.decode_b64(raw: str) -> StudioReq fails { WireError } {
+    let bytes = try { std.enc.base64_decode_vec(raw.trim(), .Standard)? } catch { _ => fail WireError.BadUtf8 }
+    StudioReq.decode(bytes.view_of())?
+}
+
+pub fn StudioRes.encode_b64(res: StudioRes) -> str {
+    let bytes = res.encode()
+    std.enc.base64_str(bytes.view_of(), .Standard)
+}
+
+pub fn StudioRes.decode_b64(raw: str) -> StudioRes fails { WireError } {
+    let bytes = try { std.enc.base64_decode_vec(raw.trim(), .Standard)? } catch { _ => fail WireError.BadUtf8 }
+    StudioRes.decode(bytes.view_of())?
+}

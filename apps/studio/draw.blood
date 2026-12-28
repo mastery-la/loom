@@ -1,0 +1,768 @@
+/// Studio SPA views — Apple-inspired precision UI rendered via `loom_ui` and `web.View<Msg>`.
+namespace loom_studio
+
+priv fn draw_auth_gate(s: StudioState, mut v: web.View<Msg>) {
+    v.div { v =>
+        v.class("lm-auth-wrap")
+        loom_ui.surface(mut v, "lm-auth-card") { v =>
+            v.div { v =>
+                v.class("lm-brand")
+                v.div { v =>
+                    v.class("lm-brand-name")
+                    v.span { v => v.class("lm-brand-mark"); v.text("L") }
+                    v.span { v => v.text("Loom Studio") }
+                }
+            }
+            v.p { v =>
+                v.class("lm-subtitle")
+                v.text(if s.auth_step_otp {
+                    "Enter the 6-digit verification code sent to ${s.auth_email}."
+                } else {
+                    "Sign in with your email to manage content, media, and settings."
+                })
+            }
+            v.div { v =>
+                v.class("lm-form")
+                v.style_attr("padding:18px 0 0")
+                if !s.auth_error.is_empty() {
+                    v.div { v =>
+                        v.class("lm-badge lm-badge--red")
+                        v.style_attr("border-radius:8px;padding:8px 10px;text-transform:none")
+                        v.text(s.auth_error)
+                    }
+                }
+                if !s.auth_step_otp {
+                    loom_ui.field_wrapper(mut v, "auth-email", "Email address", true, "") { v =>
+                        loom_ui.text_input(mut v, "auth-email", "email", s.auth_email, "you@example.com", .AuthEmailInput)
+                    }
+                    loom_ui.button(mut v, if s.auth_busy { "Sending code..." } else { "Continue with Email" }, .Primary, .Md, s.auth_busy, .AuthSendOtp)
+                } else {
+                    if !s.auth_dev_code.is_empty() {
+                        v.div { v =>
+                            v.class("lm-dev-banner")
+                            v.text("Local dev OTP: ${s.auth_dev_code}")
+                        }
+                    }
+                    loom_ui.field_wrapper(mut v, "auth-code", "6-digit code", true, "") { v =>
+                        loom_ui.text_input(mut v, "auth-code", "text", s.auth_code, "123456", .AuthCodeInput)
+                    }
+                    loom_ui.button(mut v, if s.auth_busy { "Verifying..." } else { "Verify & Sign In" }, .Primary, .Md, s.auth_busy, .AuthVerifyOtp)
+                    loom_ui.button(mut v, "Use a different email", .Ghost, .Sm, s.auth_busy, .AuthBackToEmail)
+                }
+            }
+        }
+    }
+}
+
+priv fn draw_sidebar(s: StudioState, mut v: web.View<Msg>) {
+    v.aside { v =>
+        v.class("lm-sidebar")
+        v.div { v =>
+            v.class("lm-brand")
+            v.div { v =>
+                v.class("lm-brand-name")
+                v.span { v => v.class("lm-brand-mark"); v.text("L") }
+                v.span { v => v.text("Loom Studio") }
+            }
+            loom_ui.link_button(mut v, "Site ↗", "/", .Ghost, .Sm)
+        }
+
+        v.button { v =>
+            v.type_attr("button")
+            v.class("lm-cmd-trigger")
+            v.on_click(.OpenCmd)
+            v.span { v => v.text("Quick jump...") }
+            loom_ui.kbd(mut v, "⌘K")
+        }
+
+        v.button { v =>
+            v.type_attr("button")
+            v.class(if s.route == .Dashboard { "lm-nav-item lm-nav-item--active" } else { "lm-nav-item" })
+            v.on_click(.Nav(.Dashboard))
+            v.text("Dashboard")
+        }
+
+        if s.schema is .Some(sc) {
+            v.div { v => v.class("lm-nav-section"); v.text("Collections") }
+            for i in 0u64..sc.collections.len() {
+                let c = sc.collections[i]
+                let ci = i.to_u32()
+                let active = match s.route {
+                    .CollectionList(x) | .EntryNew(x) | .EntryEdit(x) => x == ci,
+                    _ => false,
+                }
+                v.button { v =>
+                    v.type_attr("button")
+                    v.class(if active { "lm-nav-item lm-nav-item--active" } else { "lm-nav-item" })
+                    v.on_click(.Nav(.CollectionList(ci)))
+                    v.text(c.label)
+                }
+            }
+
+            v.div { v => v.class("lm-nav-section"); v.text("Globals") }
+            for i in 0u64..sc.globals.len() {
+                let g = sc.globals[i]
+                let gi = i.to_u32()
+                let active = s.route == .GlobalEdit(gi)
+                v.button { v =>
+                    v.type_attr("button")
+                    v.class(if active { "lm-nav-item lm-nav-item--active" } else { "lm-nav-item" })
+                    v.on_click(.Nav(.GlobalEdit(gi)))
+                    v.text(g.label)
+                }
+            }
+        }
+
+        v.div { v => v.class("lm-nav-section"); v.text("Workspace") }
+        v.button { v =>
+            v.type_attr("button")
+            v.class(if s.route == .Media { "lm-nav-item lm-nav-item--active" } else { "lm-nav-item" })
+            v.on_click(.Nav(.Media))
+            v.text("Media Library")
+        }
+        v.button { v =>
+            v.type_attr("button")
+            v.class(if s.route == .ApiKeys { "lm-nav-item lm-nav-item--active" } else { "lm-nav-item" })
+            v.on_click(.Nav(.ApiKeys))
+            v.text("API Keys")
+        }
+
+        v.div { v =>
+            v.class("lm-sidebar-foot")
+            if s.user is .Some(u) {
+                v.div { v => v.class("lm-user-chip"); v.text(u.email) }
+            }
+            loom_ui.button(mut v, "Sign Out", .Secondary, .Sm, false, .AuthSignOut)
+        }
+    }
+}
+
+priv fn draw_dashboard(s: StudioState, mut v: web.View<Msg>) {
+    v.div { v =>
+        v.class("lm-header")
+        v.div { v =>
+            v.h1 { v => v.class("lm-title"); v.text("Dashboard") }
+            v.p { v => v.class("lm-subtitle"); v.text("Overview of your typed D1 collections, R2 media, and delivery keys.") }
+        }
+        v.div { v =>
+            v.class("lm-actions")
+            loom_ui.button(mut v, "New Post", .Primary, .Md, false, .Nav(.EntryNew(1u32)))
+            loom_ui.button(mut v, "New Page", .Secondary, .Md, false, .Nav(.EntryNew(0u32)))
+        }
+    }
+
+    if s.stats is .Some(st) {
+        v.div { v =>
+            v.class("lm-stats-grid")
+            loom_ui.surface(mut v, "lm-stat") { v =>
+                v.div { v => v.class("lm-stat-label"); v.text("Total Entries") }
+                v.div { v => v.class("lm-stat-val"); v.text("${st.total_entries}") }
+                v.div { v => v.class("lm-stat-sub"); v.text("${st.published_entries} published · ${st.draft_entries} drafts") }
+            }
+            loom_ui.surface(mut v, "lm-stat") { v =>
+                v.div { v => v.class("lm-stat-label"); v.text("Media Assets") }
+                v.div { v => v.class("lm-stat-val"); v.text("${st.media_count}") }
+                v.div { v => v.class("lm-stat-sub"); v.text("Stored in Cloudflare R2") }
+            }
+            loom_ui.surface(mut v, "lm-stat") { v =>
+                v.div { v => v.class("lm-stat-label"); v.text("Active API Keys") }
+                v.div { v => v.class("lm-stat-val"); v.text("${st.api_key_count}") }
+                v.div { v => v.class("lm-stat-sub"); v.text("Scoped Delivery API") }
+            }
+        }
+
+        loom_ui.surface(mut v, "") { v =>
+            v.div { v =>
+                v.class("lm-toolbar")
+                v.span { v => v.class("lm-label"); v.text("Recent Activity") }
+            }
+            if st.recent.len() == 0u64 {
+                loom_ui.empty_state(mut v, "No entries yet", "Create your first page or journal post to get started.")
+            } else {
+                for i in 0u64..st.recent.len() {
+                    let e = st.recent[i]
+                    let ri = i.to_u32()
+                    v.button { v =>
+                        v.type_attr("button")
+                        v.class("lm-list-row")
+                        v.on_click(.OpenRecent(ri))
+                        v.div { v =>
+                            v.div { v => v.class("lm-row-title"); v.text(e.title) }
+                            v.div { v => v.class("lm-row-sub"); v.text("${e.collection} · /${e.slug}") }
+                        }
+                        loom_ui.status_badge(mut v, e.status)
+                    }
+                }
+            }
+        }
+    } else {
+        loom_ui.empty_state(mut v, "Loading workspace...", "Fetching stats from Cloudflare D1.")
+    }
+}
+
+priv fn draw_collection_list(s: StudioState, ci: u32, mut v: web.View<Msg>) {
+    let .Some(sc) = s.schema else { return }
+    let idx = ci.to_u64()
+    if idx >= sc.collections.len() { return }
+    let col = sc.collections[idx]
+
+    v.div { v =>
+        v.class("lm-header")
+        v.div { v =>
+            v.h1 { v => v.class("lm-title"); v.text(col.label) }
+            v.p { v => v.class("lm-subtitle"); v.text(col.description) }
+        }
+        v.div { v =>
+            v.class("lm-actions")
+            loom_ui.button(mut v, "New ${col.singular_label}", .Primary, .Md, false, .Nav(.EntryNew(ci)))
+        }
+    }
+
+    loom_ui.surface(mut v, "") { v =>
+        v.div { v =>
+            v.class("lm-toolbar")
+            v.div { v =>
+                v.style_attr("min-width:220px;flex:1;max-width:340px")
+                loom_ui.text_input(mut v, "col-search", "search", s.list_search, "Search ${col.label}...", .ListSearchInput)
+            }
+            v.div { v =>
+                v.class("lm-segmented")
+                let codes: [u8; 4] = [0u8, 1u8, 2u8, 3u8]
+                let vals: [str; 4] = ["", "published", "draft", "archived"]
+                let lbls: [str; 4] = ["All", "Published", "Draft", "Archived"]
+                for i in 0u64..4u64 {
+                    let act = s.list_status == vals[i]
+                    let c = codes[i]
+                    let lbl = lbls[i]
+                    v.button { v =>
+                        v.type_attr("button")
+                        v.class(if act { "lm-seg-btn lm-seg-btn--active" } else { "lm-seg-btn" })
+                        v.on_click(.ListStatusSet(c))
+                        v.text(lbl)
+                    }
+                }
+            }
+        }
+        if s.entries.len() == 0u64 {
+            loom_ui.empty_state(mut v, "No ${col.label} found", "Try clearing filters or create a new ${col.singular_label}.")
+        } else {
+            for i in 0u64..s.entries.len() {
+                let e = s.entries[i]
+                let ri = i.to_u32()
+                v.button { v =>
+                    v.type_attr("button")
+                    v.class("lm-list-row")
+                    v.on_click(.OpenEntry(ci, ri))
+                    v.div { v =>
+                        v.div { v => v.class("lm-row-title"); v.text(e.title) }
+                        v.div { v => v.class("lm-row-sub"); v.text("/${e.slug} · updated ${e.updated_at}") }
+                    }
+                    loom_ui.status_badge(mut v, e.status)
+                }
+            }
+        }
+    }
+}
+
+priv fn draw_dynamic_field(
+    s: StudioState,
+    fm: loom_wire.FieldMeta,
+    fi: u32,
+    val: str,
+    is_global: bool,
+    mut v: web.View<Msg>,
+) {
+    let fid = "f-${fm.name}"
+    let on_inp: Msg = if is_global { .GlobalFieldInput(fi) } else { .FieldInput(fi) }
+
+    loom_ui.field_wrapper(mut v, fid, fm.label, fm.required, fm.description) { v =>
+        if fm.kind == "textarea" || fm.kind == "json" {
+            loom_ui.textarea_input(mut v, fid, val, fm.placeholder, if fm.kind == "json" { 6i64 } else { fm.rows }, fm.kind == "json", on_inp)
+        } else if fm.kind == "richtext" {
+            v.div { v =>
+                v.class("lm-tabs")
+                v.button { v =>
+                    v.type_attr("button")
+                    v.class(if !s.editor_preview_mode { "lm-seg-btn lm-seg-btn--active" } else { "lm-seg-btn" })
+                    v.on_click(.EditorTabWrite)
+                    v.text("Write")
+                }
+                v.button { v =>
+                    v.type_attr("button")
+                    v.class(if s.editor_preview_mode { "lm-seg-btn lm-seg-btn--active" } else { "lm-seg-btn" })
+                    v.on_click(.EditorTabPreview)
+                    v.text("Preview")
+                }
+            }
+            if s.editor_preview_mode {
+                v.div { v =>
+                    v.class("lm-preview-box")
+                    v.raw_html(web.SafeHtml.raw_trusted(s.editor_preview_html.clone()))
+                }
+            } else {
+                loom_ui.textarea_input(mut v, fid, val, fm.placeholder, 12i64, true, on_inp)
+            }
+        } else if fm.kind == "boolean" {
+            loom_ui.switch_control(mut v, fid, val == "true", fm.label, .FieldToggle(fi))
+        } else if fm.kind == "select" {
+            v.select { v =>
+                v.id(fid)
+                v.class("lm-select")
+                v.value_prop(val)
+                v.on_change(on_inp)
+                for oi in 0u64..fm.options.len() {
+                    let opt = fm.options[oi]
+                    v.option { v =>
+                        v.attr("value", opt.value)
+                        if opt.value == val { v.bool_attr("selected", true) }
+                        v.text(opt.label)
+                    }
+                }
+            }
+        } else if fm.kind == "relation" {
+            v.select { v =>
+                v.id(fid)
+                v.class("lm-select")
+                v.value_prop(val)
+                v.on_change(on_inp)
+                v.option { v =>
+                    v.attr("value", "")
+                    v.text("— None —")
+                }
+                for ri in 0u64..s.relation_options.len() {
+                    let rel = s.relation_options[ri]
+                    v.option { v =>
+                        v.attr("value", rel.id)
+                        if rel.id == val { v.bool_attr("selected", true) }
+                        v.text(rel.title)
+                    }
+                }
+            }
+        } else if fm.kind == "media" {
+            v.div { v =>
+                v.class("lm-actions")
+                if !val.is_empty() {
+                    v.img("/media/$val?w=160&h=120&fit=cover&f=auto", fm.label) { v =>
+                        v.style_attr("width:80px;height:60px;object-fit:cover;border-radius:8px;border:1px solid var(--border)")
+                    }
+                    loom_ui.button(mut v, "Change", .Secondary, .Sm, false, .OpenMediaPicker(fi))
+                    loom_ui.button(mut v, "Remove", .Ghost, .Sm, false, .ClearMediaField(fi))
+                } else {
+                    loom_ui.button(mut v, "Choose from Media Library", .Secondary, .Sm, false, .OpenMediaPicker(fi))
+                }
+            }
+        } else if fm.kind == "number" {
+            loom_ui.text_input(mut v, fid, "number", val, fm.placeholder, on_inp)
+        } else if fm.kind == "date" {
+            loom_ui.text_input(mut v, fid, "date", val, fm.placeholder, on_inp)
+        } else {
+            loom_ui.text_input(mut v, fid, "text", val, fm.placeholder, on_inp)
+        }
+    }
+}
+
+priv fn draw_entry_editor(s: StudioState, ci: u32, is_new: bool, mut v: web.View<Msg>) {
+    let .Some(sc) = s.schema else { return }
+    let idx = ci.to_u64()
+    if idx >= sc.collections.len() { return }
+    let col = sc.collections[idx]
+
+    v.div { v =>
+        v.class("lm-header")
+        v.div { v =>
+            v.h1 { v =>
+                v.class("lm-title")
+                v.text(if is_new { "New ${col.singular_label}" } else { "Edit ${col.singular_label}" })
+            }
+            v.p { v =>
+                v.class("lm-subtitle")
+                v.text(if s.editor_dirty { "Unsaved changes" } else { "Table: ${col.table_name}" })
+            }
+        }
+        v.div { v =>
+            v.class("lm-actions")
+            loom_ui.button(mut v, "← ${col.label}", .Ghost, .Sm, false, .Nav(.CollectionList(ci)))
+            if !is_new {
+                loom_ui.button(mut v, "Revisions", .Secondary, .Sm, false, .OpenRevisions)
+            }
+            loom_ui.button(mut v, if s.editor_saving { "Saving..." } else { "Save" }, .Secondary, .Md, s.editor_saving, .EditorSave)
+            loom_ui.button(mut v, "Save & Publish", .Primary, .Md, s.editor_saving, .EditorSavePublish)
+        }
+    }
+
+    if !s.editor_error.is_empty() {
+        v.div { v =>
+            v.class("lm-badge lm-badge--red")
+            v.style_attr("margin-bottom:16px;border-radius:8px;padding:8px 12px;text-transform:none")
+            v.text(s.editor_error)
+        }
+    }
+
+    v.div { v =>
+        v.class("lm-editor-grid")
+        loom_ui.surface(mut v, "lm-form") { v =>
+            for i in 0u64..col.fields.len() {
+                let fm = col.fields[i]
+                let cur_val = loom_wire.field_get_or(s.editor_fields.view_of(), fm.name, fm.default_value)
+                draw_dynamic_field(s, fm, i.to_u32(), cur_val, false, mut v)
+            }
+        }
+        loom_ui.surface(mut v, "lm-editor-aside") { v =>
+            v.div { v =>
+                v.class("lm-label")
+                v.text("Workflow Status")
+            }
+            v.div { v =>
+                v.class("lm-segmented")
+                let lbls: [str; 3] = ["Draft", "Published", "Archived"]
+                let vals: [str; 3] = ["draft", "published", "archived"]
+                let codes: [u8; 3] = [0u8, 1u8, 2u8]
+                for i in 0u64..3u64 {
+                    let act = s.editor_status == vals[i]
+                    let c = codes[i]
+                    let lbl = lbls[i]
+                    v.button { v =>
+                        v.type_attr("button")
+                        v.class(if act { "lm-seg-btn lm-seg-btn--active" } else { "lm-seg-btn" })
+                        v.on_click(.EditorStatusSet(c))
+                        v.text(lbl)
+                    }
+                }
+            }
+            if !is_new {
+                v.div { v =>
+                    v.style_attr("padding-top:12px;border-top:1px solid var(--border)")
+                    loom_ui.button(mut v, "Delete ${col.singular_label}", .Danger, .Sm, s.editor_saving, .EditorDelete)
+                }
+            }
+        }
+    }
+}
+
+priv fn draw_global_editor(s: StudioState, gi: u32, mut v: web.View<Msg>) {
+    let .Some(sc) = s.schema else { return }
+    let idx = gi.to_u64()
+    if idx >= sc.globals.len() { return }
+    let g = sc.globals[idx]
+
+    v.div { v =>
+        v.class("lm-header")
+        v.div { v =>
+            v.h1 { v => v.class("lm-title"); v.text(g.label) }
+            v.p { v => v.class("lm-subtitle"); v.text(g.description) }
+        }
+        loom_ui.button(mut v, if s.global_saving { "Saving..." } else { "Save Changes" }, .Primary, .Md, s.global_saving, .GlobalSave)
+    }
+
+    loom_ui.surface(mut v, "lm-form") { v =>
+        for i in 0u64..g.fields.len() {
+            let fm = g.fields[i]
+            let cur_val = loom_wire.field_get_or(s.global_fields.view_of(), fm.name, fm.default_value)
+            draw_dynamic_field(s, fm, i.to_u32(), cur_val, true, mut v)
+        }
+    }
+}
+
+priv fn draw_media(s: StudioState, mut v: web.View<Msg>) {
+    v.div { v =>
+        v.class("lm-header")
+        v.div { v =>
+            v.h1 { v => v.class("lm-title"); v.text("Media Library") }
+            v.p { v => v.class("lm-subtitle"); v.text("Stored in Cloudflare R2 with automatic Cloudflare Images edge transforms.") }
+        }
+        v.div { v =>
+            v.id("loom-upload-box")
+            v.hook_src("loom-upload", "/assets/loom-upload.js")
+            v.label { v =>
+                v.class("lm-btn lm-btn--primary")
+                v.text("Upload Media")
+                v.input { v =>
+                    v.type_attr("file")
+                    v.attr("accept", "image/*,.pdf,.svg")
+                    v.style_attr("display:none")
+                }
+            }
+        }
+    }
+
+    loom_ui.surface(mut v, "") { v =>
+        v.div { v =>
+            v.class("lm-toolbar")
+            v.div { v =>
+                v.style_attr("min-width:220px;flex:1;max-width:340px")
+                loom_ui.text_input(mut v, "media-search", "search", s.media_search, "Search filename or alt text...", .MediaSearchInput)
+            }
+        }
+        if s.media.len() == 0u64 {
+            loom_ui.empty_state(mut v, "No media assets yet", "Upload images to store them in R2 and serve edge-transformed variants.")
+        } else {
+            v.div { v =>
+                v.class("lm-media-grid")
+                for i in 0u64..s.media.len() {
+                    let m = s.media[i]
+                    let mi = i.to_u32()
+                    v.div { v =>
+                        v.class("lm-media-tile")
+                        v.div { v =>
+                            v.class("lm-media-thumb")
+                            if m.mime_type.starts_with("image/") {
+                                v.img("/media/${m.id}?w=400&h=300&fit=cover&f=auto", m.alt) { _v => () }
+                            } else {
+                                v.span { v => v.class("lm-kbd"); v.text(m.mime_type) }
+                            }
+                        }
+                        v.div { v =>
+                            v.class("lm-media-meta")
+                            v.div { v => v.class("lm-media-name"); v.text(m.filename) }
+                            v.div { v => v.class("lm-row-sub"); v.text("${m.folder} · ${m.size} B") }
+                            v.div { v =>
+                                v.class("lm-actions")
+                                loom_ui.button(mut v, "Edit", .Secondary, .Sm, false, .OpenMediaEdit(mi))
+                                loom_ui.button(mut v, "Copy URL", .Ghost, .Sm, false, .CopyMediaUrl(mi))
+                                loom_ui.button(mut v, "Delete", .Danger, .Sm, false, .DeleteMedia(mi))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+priv fn draw_api_keys(s: StudioState, mut v: web.View<Msg>) {
+    v.div { v =>
+        v.class("lm-header")
+        v.div { v =>
+            v.h1 { v => v.class("lm-title"); v.text("API Keys") }
+            v.p { v => v.class("lm-subtitle"); v.text("Bearer keys for previewing drafts on the Content Delivery API.") }
+        }
+    }
+
+    loom_ui.surface(mut v, "lm-form") { v =>
+        v.div { v =>
+            v.class("lm-actions")
+            v.div { v =>
+                v.style_attr("flex:1;min-width:220px")
+                loom_ui.text_input(mut v, "new-key-name", "text", s.new_key_name, "Key name (e.g. Preview Frontend)", .KeyNameInput)
+            }
+            loom_ui.switch_control(mut v, "key-drafts", s.new_key_drafts, "Allow read:drafts", .KeyToggleDrafts)
+            loom_ui.button(mut v, "Create Key", .Primary, .Md, false, .CreateApiKey)
+        }
+    }
+
+    v.div { v =>
+        v.style_attr("height:16px")
+    }
+
+    loom_ui.surface(mut v, "") { v =>
+        if s.api_keys.len() == 0u64 {
+            loom_ui.empty_state(mut v, "No API keys yet", "Published content is public by default; create a key to preview drafts.")
+        } else {
+            for i in 0u64..s.api_keys.len() {
+                let k = s.api_keys[i]
+                let ki = i.to_u32()
+                let revoked = k.revoked_at is .Some(_)
+                v.div { v =>
+                    v.class("lm-list-row")
+                    v.style_attr("cursor:default")
+                    v.div { v =>
+                        v.div { v => v.class("lm-row-title"); v.text(k.name) }
+                        v.div { v => v.class("lm-row-sub"); v.text("${k.key_prefix}… · created ${k.created_at}") }
+                    }
+                    v.div { v =>
+                        v.class("lm-actions")
+                        loom_ui.status_badge(mut v, if revoked { "revoked" } else { "active" })
+                        if !revoked {
+                            loom_ui.button(mut v, "Revoke", .Danger, .Sm, false, .RevokeApiKey(ki))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+priv fn draw_modals(s: StudioState, mut v: web.View<Msg>) {
+    // 1. Instant ⌘K Spotlight Palette
+    if s.cmd_open {
+        loom_ui.modal(mut v, "", "", true, .CloseCmd) { v =>
+            loom_ui.text_input(mut v, "lm-cmd-input", "search", s.cmd_query, "Jump to collection, global, media, or action...", .CmdQueryInput)
+            v.div { v =>
+                v.style_attr("margin-top:12px")
+                let q = std.text.ascii_lower_str(s.cmd_query.trim())
+                if s.schema is .Some(sc) {
+                    for i in 0u64..sc.collections.len() {
+                        let c = sc.collections[i]
+                        if q.is_empty() || std.text.ascii_lower_str(c.label).contains(q) {
+                            let ci = i.to_u32()
+                            v.button { v =>
+                                v.type_attr("button")
+                                v.class("lm-list-row")
+                                v.on_click(.Nav(.CollectionList(ci)))
+                                v.span { v => v.class("lm-row-title"); v.text(c.label) }
+                                v.span { v => v.class("lm-kbd"); v.text("Collection") }
+                            }
+                        }
+                    }
+                    for i in 0u64..sc.globals.len() {
+                        let g = sc.globals[i]
+                        if q.is_empty() || std.text.ascii_lower_str(g.label).contains(q) {
+                            let gi = i.to_u32()
+                            v.button { v =>
+                                v.type_attr("button")
+                                v.class("lm-list-row")
+                                v.on_click(.Nav(.GlobalEdit(gi)))
+                                v.span { v => v.class("lm-row-title"); v.text(g.label) }
+                                v.span { v => v.class("lm-kbd"); v.text("Global") }
+                            }
+                        }
+                    }
+                }
+                if q.is_empty() || "media library".contains(q) {
+                    v.button { v =>
+                        v.type_attr("button")
+                        v.class("lm-list-row")
+                        v.on_click(.Nav(.Media))
+                        v.span { v => v.class("lm-row-title"); v.text("Media Library") }
+                        v.span { v => v.class("lm-kbd"); v.text("R2") }
+                    }
+                }
+                if q.is_empty() || "api keys".contains(q) {
+                    v.button { v =>
+                        v.type_attr("button")
+                        v.class("lm-list-row")
+                        v.on_click(.Nav(.ApiKeys))
+                        v.span { v => v.class("lm-row-title"); v.text("API Keys") }
+                        v.span { v => v.class("lm-kbd"); v.text("Delivery") }
+                    }
+                }
+            }
+        }
+    }
+
+    // 2. Revisions Modal
+    if s.revisions_open {
+        loom_ui.modal(mut v, "Revision History", "Restore any earlier snapshot of this entry.", false, .CloseRevisions) { v =>
+            if s.revisions.len() == 0u64 {
+                loom_ui.empty_state(mut v, "No revisions yet", "Snapshots are saved automatically on every update.")
+            } else {
+                for i in 0u64..s.revisions.len() {
+                    let rev = s.revisions[i]
+                    let ri = i.to_u32()
+                    v.div { v =>
+                        v.class("lm-list-row")
+                        v.style_attr("cursor:default")
+                        v.div { v =>
+                            v.div { v => v.class("lm-row-title"); v.text("v${rev.version} · ${rev.title}") }
+                            v.div { v => v.class("lm-row-sub"); v.text("${rev.status} · ${rev.created_at}") }
+                        }
+                        loom_ui.button(mut v, "Restore", .Secondary, .Sm, false, .RestoreRevision(ri))
+                    }
+                }
+            }
+        }
+    }
+
+    // 3. Media Picker Modal
+    if !s.media_picker_field.is_empty() {
+        loom_ui.modal(mut v, "Choose Media", "Select an asset from your R2 Media Library.", false, .CloseMediaPicker) { v =>
+            if s.media.len() == 0u64 {
+                loom_ui.empty_state(mut v, "Library is empty", "Upload images in Media Library first.")
+            } else {
+                v.div { v =>
+                    v.class("lm-media-grid")
+                    v.style_attr("padding:0")
+                    for i in 0u64..s.media.len() {
+                        let m = s.media[i]
+                        let mi = i.to_u32()
+                        v.button { v =>
+                            v.type_attr("button")
+                            v.class("lm-media-tile")
+                            v.style_attr("cursor:pointer;padding:0;text-align:left")
+                            v.on_click(.PickMedia(mi))
+                            v.div { v =>
+                                v.class("lm-media-thumb")
+                                v.img("/media/${m.id}?w=320&h=240&fit=cover&f=auto", m.alt) { _v => () }
+                            }
+                            v.div { v =>
+                                v.class("lm-media-meta")
+                                v.div { v => v.class("lm-media-name"); v.text(m.filename) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 4. Media Edit Modal
+    if !s.media_edit_id.is_empty() {
+        loom_ui.modal(mut v, "Edit Media Metadata", "", false, .CloseMediaEdit) { v =>
+            v.div { v =>
+                v.class("lm-form")
+                v.style_attr("padding:0")
+                loom_ui.field_wrapper(mut v, "m-alt", "Alt text", false, "") { v =>
+                    loom_ui.text_input(mut v, "m-alt", "text", s.media_edit_alt, "Describe this image", .MediaEditAltInput)
+                }
+                loom_ui.field_wrapper(mut v, "m-folder", "Folder", false, "") { v =>
+                    loom_ui.text_input(mut v, "m-folder", "text", s.media_edit_folder, "library", .MediaEditFolderInput)
+                }
+                v.div { v =>
+                    v.class("lm-actions")
+                    loom_ui.button(mut v, "Save", .Primary, .Md, false, .SaveMediaEdit)
+                    loom_ui.button(mut v, "Cancel", .Ghost, .Md, false, .CloseMediaEdit)
+                }
+            }
+        }
+    }
+
+    // 5. One-Time API Key Reveal Modal
+    if !s.revealed_key.is_empty() {
+        loom_ui.modal(mut v, "Copy Your New API Key", "This secret is shown once and stored only as a SHA-256 hash.", false, .CloseRevealedKey) { v =>
+            v.div { v =>
+                v.class("lm-dev-banner")
+                v.style_attr("word-break:break-all;margin-bottom:14px")
+                v.text(s.revealed_key)
+            }
+            v.div { v =>
+                v.class("lm-actions")
+                loom_ui.button(mut v, "Copy Key", .Primary, .Md, false, .CopyRevealedKey)
+                loom_ui.button(mut v, "Done", .Secondary, .Md, false, .CloseRevealedKey)
+            }
+        }
+    }
+}
+
+pub fn draw(s: StudioState, mut v: web.View<Msg>) {
+    if !s.auth_checked {
+        v.div { v =>
+            v.class("lm-auth-wrap")
+            v.p { v => v.class("lm-subtitle"); v.text("Loading Loom Studio...") }
+        }
+        return
+    }
+    if s.user is .None {
+        draw_auth_gate(s, mut v)
+        loom_ui.toast(mut v, s.toast_kind, s.toast_msg, .DismissToast)
+        return
+    }
+
+    v.div { v =>
+        v.class("lm-shell")
+        draw_sidebar(s, mut v)
+        v.main_el { v =>
+            v.class("lm-main")
+            match s.route {
+                .Dashboard => draw_dashboard(s, mut v),
+                .CollectionList(ci) => draw_collection_list(s, ci, mut v),
+                .EntryNew(ci) => draw_entry_editor(s, ci, true, mut v),
+                .EntryEdit(ci) => draw_entry_editor(s, ci, false, mut v),
+                .GlobalEdit(gi) => draw_global_editor(s, gi, mut v),
+                .Media => draw_media(s, mut v),
+                .ApiKeys => draw_api_keys(s, mut v),
+            }
+        }
+    }
+    draw_modals(s, mut v)
+    loom_ui.toast(mut v, s.toast_kind, s.toast_msg, .DismissToast)
+}

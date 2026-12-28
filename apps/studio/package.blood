@@ -1,0 +1,22 @@
+/// Loom Studio — Full Apple-inspired editorial CMS SPA compiled to a single zero-import `studio.wasm`.
+Package {
+    name: "loom_studio"
+    src: "."
+    entry: "loom_studio.root"
+    deps: [
+        Dep {
+            name: "web"
+            source: .Git {
+                url: "https://github.com/anomalyco/blood-web.git"
+                rev: "0cad9e775519704e4b986a0b8c9a15ffa6078bd4"
+                path: "pkg/web"
+            }
+            caps: []
+        }
+        Dep { name: "loom_wire", caps: [] }
+        Dep { name: "loom_ui", caps: [] }
+    ]
+    caps: []
+    test_caps: []
+    ffi: Ffi { symbols: ["bw_*"] }
+}
