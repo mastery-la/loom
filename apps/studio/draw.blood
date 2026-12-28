@@ -33,7 +33,7 @@ priv fn draw_auth_gate(s: StudioState, mut v: web.View<Msg>) {
                 }
                 if !s.auth_step_otp {
                     loom_ui.field_wrapper(mut v, "auth-email", "Email address", true, "") { v =>
-                        loom_ui.text_input(mut v, "auth-email", "email", s.auth_email, "you@example.com", .AuthEmailInput)
+                        loom_ui.text_input(mut v, "auth-email", .Email, s.auth_email, "you@example.com", .AuthEmailInput)
                     }
                     loom_ui.button(mut v, if s.auth_busy { "Sending code..." } else { "Continue with Email" }, .Primary, .Md, s.auth_busy, .AuthSendOtp)
                 } else {
@@ -44,7 +44,7 @@ priv fn draw_auth_gate(s: StudioState, mut v: web.View<Msg>) {
                         }
                     }
                     loom_ui.field_wrapper(mut v, "auth-code", "6-digit code", true, "") { v =>
-                        loom_ui.text_input(mut v, "auth-code", "text", s.auth_code, "123456", .AuthCodeInput)
+                        loom_ui.text_input(mut v, "auth-code", .Text, s.auth_code, "123456", .AuthCodeInput)
                     }
                     loom_ui.button(mut v, if s.auth_busy { "Verifying..." } else { "Verify & Sign In" }, .Primary, .Md, s.auth_busy, .AuthVerifyOtp)
                     loom_ui.button(mut v, "Use a different email", .Ghost, .Sm, s.auth_busy, .AuthBackToEmail)
@@ -223,7 +223,7 @@ priv fn draw_collection_list(s: StudioState, ci: u32, mut v: web.View<Msg>) {
             v.class("lm-toolbar")
             v.div { v =>
                 v.style_attr("min-width:220px;flex:1;max-width:340px")
-                loom_ui.text_input(mut v, "col-search", "search", s.list_search, "Search ${col.label}...", .ListSearchInput)
+                loom_ui.text_input(mut v, "col-search", .Search, s.list_search, "Search ${col.label}...", .ListSearchInput)
             }
             v.div { v =>
                 v.class("lm-segmented")
@@ -352,11 +352,11 @@ priv fn draw_dynamic_field(
                 }
             }
         } else if fm.kind == "number" {
-            loom_ui.text_input(mut v, fid, "number", val, fm.placeholder, on_inp)
+            loom_ui.text_input(mut v, fid, .Number, val, fm.placeholder, on_inp)
         } else if fm.kind == "date" {
-            loom_ui.text_input(mut v, fid, "date", val, fm.placeholder, on_inp)
+            loom_ui.text_input(mut v, fid, .Date, val, fm.placeholder, on_inp)
         } else {
-            loom_ui.text_input(mut v, fid, "text", val, fm.placeholder, on_inp)
+            loom_ui.text_input(mut v, fid, .Text, val, fm.placeholder, on_inp)
         }
     }
 }
@@ -490,7 +490,7 @@ priv fn draw_media(s: StudioState, mut v: web.View<Msg>) {
             v.class("lm-toolbar")
             v.div { v =>
                 v.style_attr("min-width:220px;flex:1;max-width:340px")
-                loom_ui.text_input(mut v, "media-search", "search", s.media_search, "Search filename or alt text...", .MediaSearchInput)
+                loom_ui.text_input(mut v, "media-search", .Search, s.media_search, "Search filename or alt text...", .MediaSearchInput)
             }
         }
         if s.media.len() == 0u64 {
@@ -543,7 +543,7 @@ priv fn draw_api_keys(s: StudioState, mut v: web.View<Msg>) {
             v.class("lm-actions")
             v.div { v =>
                 v.style_attr("flex:1;min-width:220px")
-                loom_ui.text_input(mut v, "new-key-name", "text", s.new_key_name, "Key name (e.g. Preview Frontend)", .KeyNameInput)
+                loom_ui.text_input(mut v, "new-key-name", .Text, s.new_key_name, "Key name (e.g. Preview Frontend)", .KeyNameInput)
             }
             loom_ui.switch_control(mut v, "key-drafts", s.new_key_drafts, "Allow read:drafts", .KeyToggleDrafts)
             loom_ui.button(mut v, "Create Key", .Primary, .Md, false, .CreateApiKey)
@@ -586,7 +586,7 @@ priv fn draw_modals(s: StudioState, mut v: web.View<Msg>) {
     // 1. Instant ⌘K Spotlight Palette
     if s.cmd_open {
         loom_ui.modal(mut v, "", "", true, .CloseCmd) { v =>
-            loom_ui.text_input(mut v, "lm-cmd-input", "search", s.cmd_query, "Jump to collection, global, media, or action...", .CmdQueryInput)
+            loom_ui.text_input(mut v, "lm-cmd-input", .Search, s.cmd_query, "Jump to collection, global, media, or action...", .CmdQueryInput)
             v.div { v =>
                 v.style_attr("margin-top:12px")
                 let q = std.text.ascii_lower_str(s.cmd_query.trim())
@@ -702,10 +702,10 @@ priv fn draw_modals(s: StudioState, mut v: web.View<Msg>) {
                 v.class("lm-form")
                 v.style_attr("padding:0")
                 loom_ui.field_wrapper(mut v, "m-alt", "Alt text", false, "") { v =>
-                    loom_ui.text_input(mut v, "m-alt", "text", s.media_edit_alt, "Describe this image", .MediaEditAltInput)
+                    loom_ui.text_input(mut v, "m-alt", .Text, s.media_edit_alt, "Describe this image", .MediaEditAltInput)
                 }
                 loom_ui.field_wrapper(mut v, "m-folder", "Folder", false, "") { v =>
-                    loom_ui.text_input(mut v, "m-folder", "text", s.media_edit_folder, "library", .MediaEditFolderInput)
+                    loom_ui.text_input(mut v, "m-folder", .Text, s.media_edit_folder, "library", .MediaEditFolderInput)
                 }
                 v.div { v =>
                     v.class("lm-actions")

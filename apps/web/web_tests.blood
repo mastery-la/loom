@@ -3,8 +3,8 @@ namespace loom_web
 test "Public website renders Tier 0 HTML with zero script tags" {
     let now = "2026-12-28T09:00:00Z"
     let ctx = WebContext {
-        settings: loom_schema.default_site_settings(now.clone())
-        nav: loom_schema.default_navigation(now.clone())
+        settings: loom_schema.default_site_settings(now)
+        nav: loom_schema.default_navigation(now)
         nav_pages: []
         css_href: "/assets/web.css"
     }

@@ -216,15 +216,15 @@ priv fn default_name_from_email(email: str) -> str {
     }
 }
 
-pub fn build_session_cookie(cfg: AuthConfig, token: str) -> str {
-    let max_age = cfg.session_ttl_ms / 1000i64
-    let sec = if cfg.secure_cookie { "; Secure" } else { "" }
-    "${cfg.cookie_name}=$token; Path=/; HttpOnly; SameSite=Lax; Max-Age=$max_age$sec"
+pub fn build_session_cookie(config: AuthConfig, token: str) -> str {
+    let max_age = config.session_ttl_ms / 1000i64
+    let sec = if config.secure_cookie { "; Secure" } else { "" }
+    "${config.cookie_name}=$token; Path=/; HttpOnly; SameSite=Lax; Max-Age=$max_age$sec"
 }
 
-pub fn build_clear_cookie(cfg: AuthConfig) -> str {
-    let sec = if cfg.secure_cookie { "; Secure" } else { "" }
-    "${cfg.cookie_name}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0$sec"
+pub fn build_clear_cookie(config: AuthConfig) -> str {
+    let sec = if config.secure_cookie { "; Secure" } else { "" }
+    "${config.cookie_name}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0$sec"
 }
 
 pub fn extract_cookie(cookie_header: Option<str>, name: str) -> Option<str> {
@@ -265,16 +265,16 @@ pub fn check_same_origin(origin: Option<str>, host: str, sec_fetch_site: Option<
 
 // ── Core Auth Operations ────────────────────────────────────────────────────
 
-pub fn send_otp(cfg: AuthConfig, raw_email: str) -> OtpIssued needs { sql.Db, Crypto, EmailSender, WallClock } fails { AuthError } {
+pub fn send_otp(config: AuthConfig, raw_email: str) -> OtpIssued needs { sql.Db, Crypto, EmailSender, WallClock } fails { AuthError } {
     let email = normalize_email(raw_email)?
-    if !is_email_allowed(cfg.allowed_emails, email) {
+    if !is_email_allowed(config.allowed_emails, email) {
         fail AuthError.Forbidden { message: "This email address is not authorized to access Loom Studio." }
     }
     let code = generate_otp_code()?
     let now_ms = WallClock.now_ms()
     let now_iso = WallClock.now_iso()
     let payload = "$email:$code"
-    let code_hash = Crypto.hmac_sha256_hex(cfg.secret, payload)
+    let code_hash = Crypto.hmac_sha256_hex(config.secret, payload)
     let id = random_id("otp")?
 
     try {
@@ -285,8 +285,8 @@ pub fn send_otp(cfg: AuthConfig, raw_email: str) -> OtpIssued needs { sql.Db, Cr
             purpose: "sign-in"
             code_hash
             attempts: 0i64
-            max_attempts: cfg.otp_max_attempts
-            expires_at_ms: now_ms + cfg.otp_ttl_ms
+            max_attempts: config.otp_max_attempts
+            expires_at_ms: now_ms + config.otp_ttl_ms
             consumed_at: .None
             created_at: now_iso
         }
@@ -299,19 +299,19 @@ pub fn send_otp(cfg: AuthConfig, raw_email: str) -> OtpIssued needs { sql.Db, Cr
 
     OtpIssued {
         email
-        dev_code: if cfg.dev_mode { .Some(code) } else { .None }
+        dev_code: if config.dev_mode { .Some(code) } else { .None }
     }
 }
 
 pub fn verify_otp(
-    cfg: AuthConfig,
+    config: AuthConfig,
     raw_email: str,
     raw_code: str,
     ip_address: Option<str>,
     user_agent: Option<str>,
 ) -> SignedIn needs { sql.Db, Crypto, WallClock } fails { AuthError } {
     let email = normalize_email(raw_email)?
-    if !is_email_allowed(cfg.allowed_emails, email) {
+    if !is_email_allowed(config.allowed_emails, email) {
         fail AuthError.Forbidden { message: "This email address is not authorized to access Loom Studio." }
     }
     let code = raw_code.trim()
@@ -338,7 +338,7 @@ pub fn verify_otp(
         fail AuthError.TooManyAttempts
     }
 
-    let expected_hash = Crypto.hmac_sha256_hex(cfg.secret, "$email:$code")
+    let expected_hash = Crypto.hmac_sha256_hex(config.secret, "$email:$code")
     if !Crypto.ct_eq(expected_hash, otp_row.code_hash) {
         let next_attempts = otp_row.attempts + 1i64
         try {
@@ -394,7 +394,7 @@ pub fn verify_otp(
         id: sid
         user_id: user.id.clone()
         token_hash
-        expires_at_ms: now_ms + cfg.session_ttl_ms
+        expires_at_ms: now_ms + config.session_ttl_ms
         ip_address: ip_address.clone()
         user_agent: user_agent.clone()
         created_at: now_iso.clone()
@@ -409,12 +409,12 @@ pub fn verify_otp(
     SignedIn {
         user
         token: token.clone()
-        set_cookie: build_session_cookie(cfg, token)
+        set_cookie: build_session_cookie(config, token)
     }
 }
 
-pub fn get_session(cfg: AuthConfig, cookie_header: Option<str>) -> Option<AuthUser> needs { sql.Db, Crypto, WallClock } fails { AuthError } {
-    let .Some(token) = extract_cookie(cookie_header, cfg.cookie_name) else {
+pub fn get_session(config: AuthConfig, cookie_header: Option<str>) -> Option<AuthUser> needs { sql.Db, Crypto, WallClock } fails { AuthError } {
+    let .Some(token) = extract_cookie(cookie_header, config.cookie_name) else {
         return .None
     }
     let token_hash = Crypto.sha256_hex(token)
@@ -436,21 +436,21 @@ pub fn get_session(cfg: AuthConfig, cookie_header: Option<str>) -> Option<AuthUs
         e => fail AuthError.Sql(e)
     }
     let .Some(user) = maybe_user else { return .None }
-    if !is_email_allowed(cfg.allowed_emails, user.email) {
+    if !is_email_allowed(config.allowed_emails, user.email) {
         return .None
     }
     .Some(user)
 }
 
-pub fn require_user(cfg: AuthConfig, cookie_header: Option<str>) -> AuthUser needs { sql.Db, Crypto, WallClock } fails { AuthError } {
-    let .Some(u) = get_session(cfg, cookie_header)? else {
+pub fn require_user(config: AuthConfig, cookie_header: Option<str>) -> AuthUser needs { sql.Db, Crypto, WallClock } fails { AuthError } {
+    let .Some(u) = get_session(config, cookie_header)? else {
         fail AuthError.Unauthorized { message: "Sign in to Loom Studio to perform this action." }
     }
     u
 }
 
-pub fn sign_out(cfg: AuthConfig, cookie_header: Option<str>) -> str needs { sql.Db, Crypto } fails { AuthError } {
-    if extract_cookie(cookie_header, cfg.cookie_name) is .Some(token) {
+pub fn sign_out(config: AuthConfig, cookie_header: Option<str>) -> str needs { sql.Db, Crypto } fails { AuthError } {
+    if extract_cookie(cookie_header, config.cookie_name) is .Some(token) {
         let token_hash = Crypto.sha256_hex(token)
         try {
             let _ = sql"DELETE FROM auth_sessions WHERE token_hash = $token_hash".exec()?
@@ -458,5 +458,5 @@ pub fn sign_out(cfg: AuthConfig, cookie_header: Option<str>) -> str needs { sql.
             e => fail AuthError.Sql(e)
         }
     }
-    build_clear_cookie(cfg)
+    build_clear_cookie(config)
 }

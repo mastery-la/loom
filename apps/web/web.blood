@@ -50,7 +50,7 @@ priv fn render_shell(
 ) -> str {
     let head = web.Head.new(page_title)
     head.description = if description.is_empty() { ctx.settings.description.clone() } else { description.clone() }
-    head.stylesheet(ctx.css_href.clone())
+    head.stylesheet(ctx.css_href)
     head.links.push(web.LinkTag {
         rel: "stylesheet"
         href: "https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap"

@@ -38,6 +38,7 @@ pub enum RpcKind {
     RenderMarkdown
 }
 
+@derive(Copy)
 pub struct InFlight {
     pub req_id: u32
     pub kind: RpcKind

@@ -128,17 +128,36 @@ pub fn field_wrapper<Msg>(
     v.close()
 }
 
+@derive(Copy, Eq, Show)
+pub enum InputKind {
+    Text
+    Email
+    Search
+    Number
+    Date
+}
+
+priv fn input_kind_str(k: InputKind) -> str {
+    match k {
+        .Text => "text",
+        .Email => "email",
+        .Search => "search",
+        .Number => "number",
+        .Date => "date",
+    }
+}
+
 pub fn text_input<Msg: Copy>(
     mut v: web.View<Msg>,
     id: str,
-    input_type: str,
+    kind: InputKind,
     value: str,
     placeholder: str,
     on_input: Msg,
 ) {
     let _ = v.open("input")
     v.id(id)
-    v.type_attr(input_type)
+    v.type_attr(input_kind_str(kind))
     v.class("lm-input")
     v.value_prop(value)
     if !placeholder.is_empty() { v.placeholder(placeholder) }

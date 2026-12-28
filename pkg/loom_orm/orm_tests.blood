@@ -13,8 +13,8 @@ test "RevisionRow records, increments version, and queries in descending order" 
         b.push_ddl("CREATE INDEX IF NOT EXISTS revisions_lookup_idx ON revisions(collection, record_id, version DESC)")
         sql.exec_script(b.render_sql())?
 
-        let r1 = record_revision("rev_1", "posts", "post_1", "First", "first", "draft", "{}", .Some("u1"), "2026-12-28T00:00:00Z")?
-        let r2 = record_revision("rev_2", "posts", "post_1", "Second", "first", "published", "{}", .Some("u1"), "2026-12-28T00:01:00Z")?
+        let r1 = record_revision(RevisionInput { id: "rev_1", collection: "posts", record_id: "post_1", title: "First", slug: "first", status: "draft", snapshot_json: "{}", actor_id: .Some("u1"), now: "2026-12-28T00:00:00Z" })?
+        let r2 = record_revision(RevisionInput { id: "rev_2", collection: "posts", record_id: "post_1", title: "Second", slug: "first", status: "published", snapshot_json: "{}", actor_id: .Some("u1"), now: "2026-12-28T00:01:00Z" })?
         assert r1.version == 1i64
         assert r2.version == 2i64
 

@@ -70,6 +70,7 @@ pub fn Writer.finish(move w: Writer) -> Vec<u8> {
     std.bytes.Bytes.into_vec(move w.buf)
 }
 
+@derive(Copy)
 pub struct Reader {
     pub pos: u64
 }

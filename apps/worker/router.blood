@@ -430,7 +430,7 @@ priv fn handle_public_web(req: HttpRequest) -> WorkerReply needs { sql.Db, loom_
     let rendered: Result<(u16, str), loom_cms.CmsError> = try {
         let _ = loom_cms.seed_if_empty()?
         let now = loom_auth.WallClock.now_iso()
-        let settings = try { loom_schema.SiteSettings.load_or_default(now.clone())? } catch { e => fail loom_cms.from_orm(e) }
+        let settings = try { loom_schema.SiteSettings.load_or_default(now)? } catch { e => fail loom_cms.from_orm(e) }
         let nav = try { loom_schema.Navigation.load_or_default(now)? } catch { e => fail loom_cms.from_orm(e) }
         let all_pages = try { loom_schema.Page.list_filtered(.Some("published"), .None, 50i64, 0i64)? } catch { e => fail loom_cms.from_orm(e) }
         let nav_pages: Vec<loom_schema.Page> = []

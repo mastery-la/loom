@@ -65,19 +65,27 @@ priv fn cmd_verify() -> u8 needs { std.sys.Fs, std.sys.Stdio } {
     ]
     for i in 0u64..7u64 {
         let p = required[i]
-        let ok = try { std.sys.Fs.exists(p)? } catch { _ => false }
+        let ok = try { std.sys.Fs.exists(p)? } catch {
+            std.sys.IoError { .. } => false
+        }
         if !ok {
             std.sys.Stdio.eprintln("verify failed: missing $p")
             return 1u8
         }
-        let sz = try { std.sys.Fs.read(p)?.len() } catch { _ => 0u64 }
+        let sz = try { std.sys.Fs.read(p)?.len() } catch {
+            std.sys.IoError { .. } => 0u64
+        }
         if sz == 0u64 {
             std.sys.Stdio.eprintln("verify failed: empty file $p")
             return 1u8
         }
     }
-    let _ = try std.sys.Stdio.write_out("ok: verified all 7 Blood Worker, Studio WASM, asset, and migration artifacts\n")
-    0u8
+    try {
+        std.sys.Stdio.write_out("ok: verified all 7 Blood Worker, Studio WASM, asset, and migration artifacts\n")?
+        0u8
+    } catch {
+        std.sys.IoError { .. } => 1u8
+    }
 }
 
 pub fn main() -> u8 {
@@ -87,7 +95,11 @@ pub fn main() -> u8 {
         if cmd == "migrate" { return cmd_migrate() }
         if cmd == "stage" { return cmd_stage_assets() }
         if cmd == "verify" { return cmd_verify() }
-        let _ = try std.sys.Stdio.write_out("Usage: loom-cli <migrate|stage|verify>\n")
-        0u8
+        try {
+            std.sys.Stdio.write_out("Usage: loom-cli <migrate|stage|verify>\n")?
+            0u8
+        } catch {
+            std.sys.IoError { .. } => 1u8
+        }
     }
 }

@@ -1,64 +1,66 @@
-name: Deploy
+name: Deploy Loom (Blood)
 
 on:
   push:
-    branches: [main]
+    branches: [main, blood-port]
   workflow_dispatch:
-    inputs:
-      stage:
-        description: Alchemy deployment stage
-        required: false
-        default: prod
-        type: string
 
 concurrency:
-  group: deploy-${{ inputs.stage || 'prod' }}
+  group: deploy-loom-prod
   cancel-in-progress: false
 
 jobs:
-  deploy:
-    runs-on: ubuntu-latest
+  check-and-deploy:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
     env:
-      STAGE: ${{ inputs.stage || 'prod' }}
       LOOM_REMOTE_STATE: "true"
-      LOOM_ENV: production
+      LOOM_ENV: "production"
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      ALCHEMY_STATE_TOKEN: ${{ secrets.ALCHEMY_STATE_TOKEN }}
+      ALCHEMY_PASSWORD: ${{ secrets.ALCHEMY_PASSWORD }}
       BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
-      LOOM_FROM_EMAIL: ${{ secrets.LOOM_FROM_EMAIL }}
       LOOM_ADMIN_EMAILS: ${{ secrets.LOOM_ADMIN_EMAILS }}
+      LOOM_FROM_EMAIL: ${{ secrets.LOOM_FROM_EMAIL }}
       LOOM_DOMAIN: ${{ secrets.LOOM_DOMAIN }}
-      LOOM_ALLOWED_ORIGINS: ${{ secrets.LOOM_ALLOWED_ORIGINS }}
-      LOOM_CF_IMAGES_HASH: ${{ secrets.LOOM_CF_IMAGES_HASH }}
+
     steps:
-      - name: Check required Cloudflare & auth secrets
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install LLVM Clang & lld (wasm-ld)
         run: |
-          missing=""
-          for key in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID BETTER_AUTH_SECRET LOOM_ADMIN_EMAILS; do
-            if [ -z "${!key}" ]; then
-              missing="$missing $key"
-            fi
-          done
-          if [ -n "$missing" ]; then
-            echo "::error::Missing required GitHub Actions secrets:$missing"
-            echo "Add them in GitHub -> Settings -> Secrets and variables -> Actions."
-            exit 1
-          fi
+          sudo apt-get update
+          sudo apt-get install -y clang lld
 
-      - uses: actions/checkout@v4
+      - name: Install Blood 0.0.25
+        run: |
+          curl -fsSL https://blood-lang.org/install.sh | sh
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
 
-      - uses: pnpm/action-setup@v4
+      - name: Setup pnpm & Node.js
+        uses: pnpm/action-setup@v4
         with:
-          version: 10
+          version: 10.11.0
 
-      - uses: actions/setup-node@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 22.12.0
           cache: pnpm
 
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm check
-      - run: pnpm test
+      - name: Install Alchemy v2 dependencies
+        run: pnpm install --frozen-lockfile
 
-      - name: Deploy Loom single stack to Cloudflare
-        run: pnpm exec alchemy deploy --stage "$STAGE" --yes --no-input
+      - name: Check, lint, test, and build Blood workspace
+        run: |
+          blood check
+          blood lint
+          blood test
+          pnpm build
+
+      - name: Deploy single Worker via Alchemy v2
+        if: github.ref == 'refs/heads/main' && env.CLOUDFLARE_API_TOKEN != ''
+        run: pnpm exec alchemy deploy --stage prod --yes --no-input

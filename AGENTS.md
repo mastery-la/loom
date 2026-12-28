@@ -1,94 +1,65 @@
-# Loom — Agent & Engineering Guide
+# Loom — Agent & Engineering Guide (Blood Edition)
 
-Loom is a self-hosted **Cloudflare CMS** monorepo template designed to be forked and shipped alongside a website in the same repository.
+Loom is a self-hosted **Cloudflare CMS** monorepo template written **full-stack in Blood** (`0.0.25`) — backend, public website, editorial Studio, binary wire protocol, ActiveRecord ORM, and Email OTP auth — deployed as a **single Cloudflare Worker** managed by **Alchemy v2**.
 
 ## Monorepo Map
 
-| Path              | Package        | Responsibility                                                                                                        |
-| ----------------- | -------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `alchemy.run.ts`  | root           | Single Stack Alchemy v2 infrastructure (D1, R2, Images, Email, Workers, TanStack Start apps)                          |
-| `vite.config.ts`  | root           | **Vite+ (`vp`)** unified config: `@cloudflare/oxlint-config/vite-plus`, Oxfmt, Vitest 5 (`test`), and `staged` checks |
-| `packages/schema` | `@loom/schema` | Code-first content model DSL (`fields.ts`, `define.ts`) and active schema (`loom.config.ts`)                          |
-| `packages/db`     | `@loom/db`     | Drizzle ORM v1 SQLite/D1 schema (`schema.ts`) and v1 folder migrations (`migrations/`)                                |
-| `packages/client` | `@loom/client` | Typed Content Delivery SDK for `apps/web` and external frontends                                                      |
-| `packages/ui`     | `@loom/ui`     | Loom Design System built on `@ui-sdk/react`, `@ui-sdk/core`, and Tailwind CSS v4                                      |
-| `apps/api`        | `@loom/api`    | Effect-TS 4 CMS backend Worker (D1, R2, Images, Cloudflare Email, Better Auth OTP)                                    |
-| `apps/studio`     | `@loom/studio` | TanStack Start editorial admin UI                                                                                     |
-| `apps/web`        | `@loom/web`    | Starter TanStack Start public website pre-wired to `@loom/client`                                                     |
+| Path              | Package        | Responsibility                                                                                                   |
+| ----------------- | -------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `workspace.blood` | root           | Blood workspace (`toolchain: "0.0.25"`) and transitive capability grants                                         |
+| `alchemy.run.ts`  | root           | Single Stack Alchemy v2 IaC (D1, R2, Images, Email, and one prebuilt `Worker` + edge `Assets`)                   |
+| `host/worker.mjs` | host shim      | ~280 LOC Cloudflare Worker JSPI bridge (bounded WASM pool + D1, R2, Images, Email, audited WebCrypto)            |
+| `migrations/`     | D1 SQL         | Forward-only SQLite migrations generated from `@derive(sql.Table)` models via `loom-cli migrate`                 |
+| `pkg/loom_wire`   | `loom_wire`    | Shared `caps: []` DTOs and `LOOM` v1 binary RPC codec (`StudioReq` / `StudioRes`) for Studio WASM + Edge Worker  |
+| `pkg/loom_orm`    | `loom_orm`     | Extractable minimal ActiveRecord helpers, validation, cross-model `revisions` table, and DDL builder on `pkg/sql`|
+| `pkg/loom_schema` | `loom_schema`  | Code-first per-type `@derive(sql.Table)` models (`Page`, `Post`, `Author`, `SiteSettings`, `Navigation`, etc.)   |
+| `pkg/loom_auth`   | `loom_auth`    | Standalone extractable Email OTP + Cookie Session + RBAC + CSRF package (parameterized over `Crypto`/`Email`)    |
+| `pkg/loom_cms`    | `loom_cms`     | Core CMS domain services (ActiveRecord CRUD, revision restore, globals, R2 media + image sniffer, API keys)      |
+| `pkg/loom_ui`     | `loom_ui`      | Extractable Apple-inspired UI component kit built on `blood-web` (`web.View<Msg>`)                               |
+| `apps/web`        | `loom_web`     | Ultra-minimal NYT × Tumblr Tier 0 SSR public website (**0 B JS, 0 B WASM**, `pkg/md` GFM prose)                  |
+| `apps/studio`     | `loom_studio`  | Full editorial Admin Studio SPA compiled to a single zero-import `studio.wasm` (`blood-web` `IslandHost`)        |
+| `apps/worker`     | `loom_worker`  | Single Cloudflare Worker `worker.wasm` routing Web SSR, Studio shell, `/api/rpc`, `/api/content/*`, `/media/:id` |
+| `apps/cli`        | `loom_cli`     | Native Blood CLI (`migrate`, `stage`, `verify`)                                                                  |
 
 ## Anti-Slop Rules (Strictly Enforced)
 
-1. **Zero unsafe TypeScript escape hatches.**
-   - Never use `any`, `@ts-ignore`, non-null assertions (`!`), or unsafe `as` casts.
-   - Narrow with type guards, Effect `Predicate`, or Effect `Schema` decoders.
-   - All rules from `@cloudflare/oxlint-config/vite-plus` (type-aware via Vite+'s bundled `tsrs`) are errors.
-   - Configure linting, formatting, testing, and staged checks in root `vite.config.ts` (`defineConfig` from `vite-plus`) — never add duplicate `.oxfmtrc.json`, `oxlint.config.ts`, `vitest.config.*`, or `.eslintrc.*` files.
-   - Import test APIs (`describe`, `it`, `expect`, `vi`) from `vite-plus/test`, never `vitest` directly.
-2. **Effect-TS 4 idioms in `apps/api`.**
-   - Always check `node_modules/effect/AGENTS.md` before inventing Effect APIs.
-   - Define services with `class Foo extends Context.Service<Foo, Shape>()("loom/api/...")` — never Effect v3 `Context.Tag`.
-   - Define reusable methods with `Effect.fn("Service.method")`.
-   - Define domain failures with `Schema.TaggedError<Self>()("Tag", { ... })` in `apps/api/src/errors.ts`.
-   - Compose new capabilities as independent `Layer` bricks merged in `apps/api/src/layers.ts`.
-   - Never perform request-time I/O during module-level Layer construction (`HttpRouter.toWebHandler` runs once at module scope).
-3. **Drizzle ORM v1 + Cloudflare D1.**
-   - Use `drizzle-orm@1.0.0-rc.6` (`drizzle(d1)`) and `drizzle-kit@1.0.0-rc.6`.
-   - Always generate migrations with `pnpm db:generate` (v1 folder-per-migration layout). Never commit Drizzle v0 `meta/_journal.json` layouts — Alchemy v2 rejects them.
-4. **UI SDK, Apple Design & Motion Craft.**
-   - Always import `@ui-sdk/react` from component sub-paths (`@ui-sdk/react/dialog`, `@ui-sdk/react/select`, `@ui-sdk/react/otp-input`, etc.) — there is no root export.
-   - Reference `apps/studio/node_modules/@ui-sdk/react/docs/llms.txt` and `node_modules/.pnpm/@ui-sdk+core*/.../dist/web.css` before styling any UI SDK primitive so custom CSS never fights UI SDK's `@layer components` defaults (`inset: 0; margin: auto` on dialogs, `margin-inline-start: auto` on checked switch thumbs, `text-decoration: underline` on `a`, `border` on `dialog-close`/`dialog-trigger`, `width: 22rem` on `command`).
-   - Never hand-roll accessible modals, popups, dropdowns, tabs, switches, OTP inputs, or toasts with raw `<div>`s. Wrap UI SDK primitives in `packages/ui` and reuse them in `apps/studio`.
-   - Never nest `<button>` inside `<a>` (use `buttonVariants()` on `<Link>`), never use clickable `<div>`s for interactive cards (use `<button type="button">`), and never use `transition-all` (name explicit compositor properties and use `--ease-out` / `--ease-in-out` / `--ease-drawer`).
-   - Ship `prefers-reduced-motion`, `prefers-reduced-transparency`, `prefers-contrast`, and pointer-gated hovers (`@media (hover: hover) and (pointer: fine)`) with every animated or translucent component. Keyboard-triggered 100+/day surfaces (`⌘K` Spotlight) open with `data-instant=""` (0ms latency).
-   - Maintain Loom's two-layer visual language:
-     - **Studio (`packages/ui`, `apps/studio`)**: Apple-inspired precision minimalism — neutral canvas (`bg-canvas`, `#f5f5f7`), pure white cards with `border-black/[0.06]`, Apple system labels (`label-primary`, `label-secondary`, `label-tertiary`), system blue (`accent`, `#0071e3`), semantic status (`system-green`, `system-amber`, `system-red`), native SF Pro / Inter system sans (`font-sans`), and translucent frosted-glass sidebars/dialogs. No textile/fabric motif.
-     - **Starter Website (`apps/web`)**: Ultra-minimal NYT × Tumblr typographic canvas — pure white paper (`bg-paper`), crisp black ink (`text-ink-900`), `Newsreader` serif for masthead/headlines/prose, thin `1px` hairlines, zero decorative cards or loud chrome, ready for a fresh coat of paint.
-5. **Alchemy v2 Single Stack + Vite 8 + TanStack Start.**
-   - Keep all Cloudflare resources in root `alchemy.run.ts` and anchor every path with `path.resolve(import.meta.dirname, ...)`.
-   - Never add `wrangler.jsonc` or `wrangler.toml` to Vite apps (`@cloudflare/vite-plugin@2` errors if legacy Wrangler files exist without `cloudflare.config.ts`).
-   - When a Vite app imports a sibling workspace package, ensure its path glob is listed in `memo.include` in `alchemy.run.ts`.
-6. **Code-first Schema Single Source of Truth.**
-   - Content collections and globals live in `packages/schema/src/loom.config.ts`. Never hardcode collection names in Studio routes when `loomConfig` can drive them dynamically.
-
-7. **Single Agent Doc Source of Truth.**
-   - Always edit `AGENTS.md` — never put instructions in `CLAUDE.md` (`CLAUDE.md` stays a 1-line `@AGENTS.md` link).
-
-## Repo-Local Skills
-
-Read the relevant skill under `.agents/skills/` before extending Loom:
-
-- `.agents/skills/loom-content-schema/SKILL.md` — Adding collections, globals, and fields
-- `.agents/skills/loom-effect-service/SKILL.md` — Adding Effect-TS services and HTTP route modules
-- `.agents/skills/loom-ui-design/SKILL.md` — Building Loom UI components on `@ui-sdk/react` and UI SDK CSS gotchas
-- `.agents/skills/loom-cloudflare-stack/SKILL.md` — Extending `alchemy.run.ts` and D1 migrations
-- `.agents/skills/apple-design/SKILL.md` — Apple HIG motion, materials, typography, and interaction principles (Studio)
-- `.agents/skills/emil-design-eng/SKILL.md` — Motion gating, curves, durations, reduced motion, and micro-interactions (Studio)
-- `.agents/skills/web-design-guidelines/SKILL.md` — Accessibility, forms, images, touch, and web UI compliance
-- `.agents/skills/frontend-design/SKILL.md` — Editorial craft, restraint, and avoiding AI-default chrome (Web + Studio)
+1. **Idiomatic Blood `0.0.25` only — zero `unsafe`.**
+   - Always declare explicit visibility (`pub` / `priv`) and explicit capability ceilings (`caps: [...]`) in every `package.blood`.
+   - Keep library packages under `pkg/` cleanly extractable (no `pub fn main()`, no concrete Cloudflare host glue; depend strictly on open `service` traits).
+   - Never use `std.crypto`, `pkg/crypto`, or `pkg/jwt` in production auth paths (Blood's pre-alpha crypto is unaudited). Production crypto MUST route through `loom_auth.Crypto` backed by Cloudflare Workers' native WebCrypto (`host/worker.mjs`).
+2. **Per-Type ActiveRecord Tables on Cloudflare D1.**
+   - Every content collection and singleton global defines its own `@derive(sql.Table)` struct in `pkg/loom_schema/models.blood` — never fall back to a shared generic JSON blob table.
+   - Regenerate migrations via `pnpm migrate` (`loom-cli migrate`) and keep `migrations/` forward-only for Alchemy v2's D1 migrator.
+   - Test all ORM, Auth, and CMS logic natively via `blood test` against `sql.sqlite.Memory` (zero Cloudflare mocks needed).
+3. **Single Cloudflare Worker + Bounded JSPI Pool.**
+   - Keep `worker.wasm` + `host/worker.mjs` behind Alchemy v2's `bundle: false` prebuilt Worker provider and static assets in `dist/public/assets/` (`assets: { directory: "dist/public", runWorkerFirst: false }`).
+   - Never share a single `WebAssembly.Instance` concurrently across suspended JSPI calls — always acquire/release through the bounded pool in `host/worker.mjs` and discard poisoned instances on traps.
+4. **Two-Layer Visual & Motion Craft (`assets/studio.css`, `assets/web.css`).**
+   - **Public Website (`apps/web`, `assets/web.css`)**: Tier 0 (`0 B JS`, `0 B WASM`), pure white paper (`#ffffff`), crisp black ink (`#111111`), Newsreader serif masthead/headlines/prose, thin `1px` hairlines, zero decorative chrome.
+   - **Studio (`pkg/loom_ui`, `apps/studio`, `assets/studio.css`)**: Apple-inspired precision minimalism — `#f5f5f7` canvas, pure white surfaces with `rgba(0,0,0,0.08)` borders, `#0071e3` system blue, frosted glass sidebar/modals, explicit compositor transitions (never `transition: all`), `prefers-reduced-motion`, `prefers-reduced-transparency`, `prefers-contrast`, pointer-gated hovers, semantic `<button type="button">` controls, keyed conditional action groups, and instant `0ms` `⌘K` Spotlight (`data-instant=""`).
+5. **Single Agent Doc Source of Truth.**
+   - Always edit `AGENTS.md` — keep `CLAUDE.md` as a 1-line `@AGENTS.md` link.
 
 ## Required Verification Gate
 
-Before finishing any task, run and ensure all checks pass with zero errors:
+Before finishing any task, ensure every check passes with zero errors:
 
 ```bash
-pnpm fmt     # vp fmt (Oxfmt with import & Tailwind sorting)
-pnpm check   # vp check (Oxfmt + type-aware Cloudflare Oxlint) + workspace & root tsc
-pnpm test    # vp test run (Vitest 5 via vite-plus)
-pnpm build   # builds apps/studio and apps/web via Turborepo + Vite 8 + Cloudflare plugin
+export PATH="$HOME/.blood/bin:$PATH"
+export BLOOD_CC="/opt/homebrew/opt/llvm/bin/clang"
+export BLOOD_WASM_LD="/opt/homebrew/bin/wasm-ld"
+
+blood check      # typecheck + capability/borrow verification across all workspace members
+blood lint       # Blood linter across workspace
+blood test       # native test suite (wire, ORM, ActiveRecord D1 schema, Auth OTP, CMS, UI, Tier 0 Web, Studio)
+pnpm build       # compiles loom-cli, emits D1 migrations, stages assets, builds studio.wasm & worker.wasm, runs verify
 ```
 
-For UI, layout, modal, or CSS changes, also run a live visual check with `agent-browser` (screenshots + bounding-box checks against `pnpm dev`) before finishing. See `docs/agents/visual-verification.md`.
+For UI, layout, modal, or CSS changes, also run a live visual check with `agent-browser` against `pnpm dev` (screenshots + bounding-box checks + zero console/WASM errors). See `docs/agents/visual-verification.md`.
 
-## Agent skills
+## Agent Skills & Docs
 
-### Issue tracker
-
-GitHub Issues in `mastery-la/loom` via the `gh` CLI. See `docs/agents/issue-tracker.md`.
-
-### Domain docs
-
-Single-context layout (`GLOSSARY.md` and `docs/adr/` at the repo root, created lazily). See `docs/agents/domain.md`.
-
-### Visual verification
-
-Live browser screenshots and layout checks with `agent-browser` against local `pnpm dev`. See `docs/agents/visual-verification.md`.
+- Issue tracker: GitHub Issues in `mastery-la/loom` via `gh` CLI (`docs/agents/issue-tracker.md`).
+- Domain docs: Single-context layout (`docs/agents/domain.md`).
+- Research & architecture notes: `docs/research/blood-lang-port.md`.
+- Visual verification: `docs/agents/visual-verification.md`.

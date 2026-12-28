@@ -14,7 +14,7 @@ priv fn encode_scopes(scopes: [str]) -> str {
 }
 
 priv fn decode_scopes(raw: str) -> Vec<str> {
-    try { std.json.decode<Vec<str>>(raw)? } catch { _ => ["read:published"] }
+    try { std.json.decode<Vec<str>>(raw)? } catch { std.json.Bad { .. } => ["read:published"] }
 }
 
 priv fn key_row_to_dto(row: loom_schema.ApiKeyRow) -> loom_wire.ApiKeyDto {
@@ -105,7 +105,7 @@ pub fn verify_api_key(token: str) -> Option<loom_wire.ApiKeyDto> needs { sql.Db,
     try {
         let _ = sql"UPDATE api_keys SET last_used_at = $now WHERE id = ${row.id}".exec()?
     } catch {
-        _ => ()
+        e => fail CmsError.Sql(e)
     }
     .Some(key_row_to_dto(row))
 }

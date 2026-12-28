@@ -136,29 +136,31 @@ pub fn next_revision_version(collection: str, record_id: str) -> i64 needs { sql
     (max_v ?? 0i64) + 1i64
 }
 
-pub fn record_revision(
-    id: str,
-    collection: str,
-    record_id: str,
-    title: str,
-    slug: str,
-    status: str,
-    snapshot_json: str,
-    actor_id: Option<str>,
-    now: str,
-) -> RevisionRow needs { sql.Db } fails { OrmError } {
-    let version = next_revision_version(collection, record_id)?
+pub struct RevisionInput {
+    pub id: str
+    pub collection: str
+    pub record_id: str
+    pub title: str
+    pub slug: str
+    pub status: str
+    pub snapshot_json: str
+    pub actor_id: Option<str>
+    pub now: str
+}
+
+pub fn record_revision(input: RevisionInput) -> RevisionRow needs { sql.Db } fails { OrmError } {
+    let version = next_revision_version(input.collection, input.record_id)?
     let row = RevisionRow {
-        id: id.clone()
-        collection: collection.clone()
-        record_id: record_id.clone()
+        id: input.id.clone()
+        collection: input.collection.clone()
+        record_id: input.record_id.clone()
         version
-        title: title.clone()
-        slug: slug.clone()
-        status: status.clone()
-        snapshot_json: snapshot_json.clone()
-        created_by: actor_id.clone()
-        created_at: now.clone()
+        title: input.title.clone()
+        slug: input.slug.clone()
+        status: input.status.clone()
+        snapshot_json: input.snapshot_json.clone()
+        created_by: input.actor_id.clone()
+        created_at: input.now.clone()
     }
     try {
         let _ = RevisionRow.insert(row)?

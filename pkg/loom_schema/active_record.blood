@@ -3,15 +3,25 @@ namespace loom_schema
 
 // ── Field Meta Builders ─────────────────────────────────────────────────────
 
-priv fn mk_field(name: str, kind: str, label: str, placeholder: str, desc: str, required: bool, default_val: str) -> loom_wire.FieldMeta {
+priv struct FieldSpec {
+    pub name: str
+    pub kind: str
+    pub label: str
+    pub placeholder: str = ""
+    pub description: str = ""
+    pub required: bool = false
+    pub default_value: str = ""
+}
+
+priv fn mk_field(spec: FieldSpec) -> loom_wire.FieldMeta {
     loom_wire.FieldMeta {
-        name: name.clone()
-        kind: kind.clone()
-        label: label.clone()
-        placeholder: placeholder.clone()
-        description: desc.clone()
-        required
-        default_value: default_val.clone()
+        name: spec.name.clone()
+        kind: spec.kind.clone()
+        label: spec.label.clone()
+        placeholder: spec.placeholder.clone()
+        description: spec.description.clone()
+        required: spec.required
+        default_value: spec.default_value.clone()
         slug_from: ""
         relation_collection: ""
         rows: 3i64
@@ -22,7 +32,7 @@ priv fn mk_field(name: str, kind: str, label: str, placeholder: str, desc: str, 
 }
 
 pub fn schema_manifest() -> loom_wire.SchemaManifest {
-    let page_slug = mk_field("slug", "slug", "URL Slug", "about-our-studio", "", true, "")
+    let page_slug = mk_field(FieldSpec { name: "slug", kind: "slug", label: "URL Slug", placeholder: "about-our-studio", required: true })
     page_slug.slug_from = "title"
 
     let pages_meta = loom_wire.CollectionMeta {
@@ -35,22 +45,22 @@ pub fn schema_manifest() -> loom_wire.SchemaManifest {
         title_field: "title"
         slug_field: "slug"
         fields: [
-            mk_field("title", "text", "Title", "About Our Studio", "", true, ""),
+            mk_field(FieldSpec { name: "title", kind: "text", label: "Title", placeholder: "About Our Studio", required: true }),
             move page_slug,
-            mk_field("eyebrow", "text", "Eyebrow", "Our Story", "Short kicker displayed above the headline.", false, ""),
-            mk_field("summary", "textarea", "Summary", "A concise introduction shown at the top of the page.", "", false, ""),
-            mk_field("hero_image_id", "media", "Hero Image", "", "Optimized automatically through Cloudflare Images.", false, ""),
-            mk_field("body", "richtext", "Page Body", "Write your page content in Markdown...", "", true, ""),
-            mk_field("show_in_nav", "boolean", "Show in Navigation", "", "Include this page in the main site header.", false, "false"),
-            mk_field("seo_title", "text", "SEO Title", "Optional search engine title override", "", false, ""),
-            mk_field("seo_description", "textarea", "SEO Description", "Short description for search snippets.", "", false, ""),
+            mk_field(FieldSpec { name: "eyebrow", kind: "text", label: "Eyebrow", placeholder: "Our Story", description: "Short kicker displayed above the headline." }),
+            mk_field(FieldSpec { name: "summary", kind: "textarea", label: "Summary", placeholder: "A concise introduction shown at the top of the page." }),
+            mk_field(FieldSpec { name: "hero_image_id", kind: "media", label: "Hero Image", description: "Optimized automatically through Cloudflare Images." }),
+            mk_field(FieldSpec { name: "body", kind: "richtext", label: "Page Body", placeholder: "Write your page content in Markdown...", required: true }),
+            mk_field(FieldSpec { name: "show_in_nav", kind: "boolean", label: "Show in Navigation", description: "Include this page in the main site header.", default_value: "false" }),
+            mk_field(FieldSpec { name: "seo_title", kind: "text", label: "SEO Title", placeholder: "Optional search engine title override" }),
+            mk_field(FieldSpec { name: "seo_description", kind: "textarea", label: "SEO Description", placeholder: "Short description for search snippets." }),
         ]
     }
 
-    let post_slug = mk_field("slug", "slug", "Slug", "publishing-fast-websites", "", true, "")
+    let post_slug = mk_field(FieldSpec { name: "slug", kind: "slug", label: "Slug", placeholder: "publishing-fast-websites", required: true })
     post_slug.slug_from = "title"
 
-    let post_cat = mk_field("category", "select", "Category", "", "", false, "craft")
+    let post_cat = mk_field(FieldSpec { name: "category", kind: "select", label: "Category", default_value: "craft" })
     post_cat.options = [
         loom_wire.SelectOption { label: "Craft & Design", value: "craft" },
         loom_wire.SelectOption { label: "Engineering", value: "engineering" },
@@ -58,10 +68,10 @@ pub fn schema_manifest() -> loom_wire.SchemaManifest {
         loom_wire.SelectOption { label: "Field Notes", value: "notes" },
     ]
 
-    let post_author = mk_field("author_id", "relation", "Author", "", "Link an author entry from the Authors collection.", false, "")
+    let post_author = mk_field(FieldSpec { name: "author_id", kind: "relation", label: "Author", description: "Link an author entry from the Authors collection." })
     post_author.relation_collection = "authors"
 
-    let post_reading = mk_field("reading_time", "number", "Reading Time (min)", "4", "", false, "4")
+    let post_reading = mk_field(FieldSpec { name: "reading_time", kind: "number", label: "Reading Time (min)", placeholder: "4", default_value: "4" })
     post_reading.min_val = .Some(1i64)
     post_reading.max_val = .Some(120i64)
 
@@ -75,21 +85,21 @@ pub fn schema_manifest() -> loom_wire.SchemaManifest {
         title_field: "title"
         slug_field: "slug"
         fields: [
-            mk_field("title", "text", "Headline", "Publishing fast websites on the Cloudflare edge", "", true, ""),
+            mk_field(FieldSpec { name: "title", kind: "text", label: "Headline", placeholder: "Publishing fast websites on the Cloudflare edge", required: true }),
             move post_slug,
-            mk_field("excerpt", "textarea", "Excerpt", "A one or two sentence teaser for archive listings.", "", true, ""),
+            mk_field(FieldSpec { name: "excerpt", kind: "textarea", label: "Excerpt", placeholder: "A one or two sentence teaser for archive listings.", required: true }),
             move post_cat,
             move post_author,
-            mk_field("cover_image_id", "media", "Cover Image", "", "", false, ""),
-            mk_field("published_date", "date", "Publish Date", "2026-12-28", "", false, ""),
+            mk_field(FieldSpec { name: "cover_image_id", kind: "media", label: "Cover Image" }),
+            mk_field(FieldSpec { name: "published_date", kind: "date", label: "Publish Date", placeholder: "2026-12-28" }),
             move post_reading,
-            mk_field("featured", "boolean", "Featured Post", "", "Highlight this story at the top of the home page.", false, "false"),
-            mk_field("tags", "tags", "Tags", "cloudflare, cms, blood", "", false, ""),
-            mk_field("body", "richtext", "Article Body", "Write your story in Markdown...", "", true, ""),
+            mk_field(FieldSpec { name: "featured", kind: "boolean", label: "Featured Post", description: "Highlight this story at the top of the home page.", default_value: "false" }),
+            mk_field(FieldSpec { name: "tags", kind: "tags", label: "Tags", placeholder: "cloudflare, cms, blood" }),
+            mk_field(FieldSpec { name: "body", kind: "richtext", label: "Article Body", placeholder: "Write your story in Markdown...", required: true }),
         ]
     }
 
-    let author_slug = mk_field("slug", "slug", "Slug", "clara-vance", "", true, "")
+    let author_slug = mk_field(FieldSpec { name: "slug", kind: "slug", label: "Slug", placeholder: "clara-vance", required: true })
     author_slug.slug_from = "name"
 
     let authors_meta = loom_wire.CollectionMeta {
@@ -102,12 +112,12 @@ pub fn schema_manifest() -> loom_wire.SchemaManifest {
         title_field: "name"
         slug_field: "slug"
         fields: [
-            mk_field("name", "text", "Full Name", "Clara Vance", "", true, ""),
+            mk_field(FieldSpec { name: "name", kind: "text", label: "Full Name", placeholder: "Clara Vance", required: true }),
             move author_slug,
-            mk_field("role", "text", "Role", "Editorial Director", "", false, ""),
-            mk_field("bio", "textarea", "Bio", "A short biography for author cards.", "", false, ""),
-            mk_field("avatar_id", "media", "Portrait", "", "", false, ""),
-            mk_field("website", "text", "Website", "https://example.com", "", false, ""),
+            mk_field(FieldSpec { name: "role", kind: "text", label: "Role", placeholder: "Editorial Director" }),
+            mk_field(FieldSpec { name: "bio", kind: "textarea", label: "Bio", placeholder: "A short biography for author cards." }),
+            mk_field(FieldSpec { name: "avatar_id", kind: "media", label: "Portrait" }),
+            mk_field(FieldSpec { name: "website", kind: "text", label: "Website", placeholder: "https://example.com" }),
         ]
     }
 
@@ -118,12 +128,12 @@ pub fn schema_manifest() -> loom_wire.SchemaManifest {
         description: "Global site identity, metadata, and brand preferences."
         icon: "sliders"
         fields: [
-            mk_field("site_name", "text", "Site Name", "Loom", "", true, "Loom"),
-            mk_field("tagline", "text", "Tagline", "", "", false, "Notes, essays, and pages published from your own Cloudflare stack."),
-            mk_field("description", "textarea", "Site Description", "", "", false, "A minimal publication powered by Loom CMS on Blood."),
-            mk_field("logo_id", "media", "Brand Mark", "", "", false, ""),
-            mk_field("footer_note", "text", "Footer Note", "", "", false, "Published with Loom."),
-            mk_field("contact_email", "text", "Contact Email", "hello@example.com", "", false, ""),
+            mk_field(FieldSpec { name: "site_name", kind: "text", label: "Site Name", placeholder: "Loom", required: true, default_value: "Loom" }),
+            mk_field(FieldSpec { name: "tagline", kind: "text", label: "Tagline", default_value: "Notes, essays, and pages published from your own Cloudflare stack." }),
+            mk_field(FieldSpec { name: "description", kind: "textarea", label: "Site Description", default_value: "A minimal publication powered by Loom CMS on Blood." }),
+            mk_field(FieldSpec { name: "logo_id", kind: "media", label: "Brand Mark" }),
+            mk_field(FieldSpec { name: "footer_note", kind: "text", label: "Footer Note", default_value: "Published with Loom." }),
+            mk_field(FieldSpec { name: "contact_email", kind: "text", label: "Contact Email", placeholder: "hello@example.com" }),
         ]
     }
 
@@ -134,10 +144,10 @@ pub fn schema_manifest() -> loom_wire.SchemaManifest {
         description: "Header announcement banner, primary CTA, and structured link sets."
         icon: "compass"
         fields: [
-            mk_field("announcement_text", "text", "Announcement Bar", "Optional short announcement shown above the header", "", false, ""),
-            mk_field("primary_cta_label", "text", "Primary CTA Label", "Open Studio", "", false, "Open Studio"),
-            mk_field("primary_cta_href", "text", "Primary CTA URL", "/studio", "", false, "/studio"),
-            mk_field("links_json", "json", "Navigation Links (JSON)", "", "JSON object with header array of { label, href }.", false, "{\"header\":[{\"label\":\"Journal\",\"href\":\"/journal\"},{\"label\":\"About\",\"href\":\"/about\"}]}"),
+            mk_field(FieldSpec { name: "announcement_text", kind: "text", label: "Announcement Bar", placeholder: "Optional short announcement shown above the header" }),
+            mk_field(FieldSpec { name: "primary_cta_label", kind: "text", label: "Primary CTA Label", placeholder: "Open Studio", default_value: "Open Studio" }),
+            mk_field(FieldSpec { name: "primary_cta_href", kind: "text", label: "Primary CTA URL", placeholder: "/studio", default_value: "/studio" }),
+            mk_field(FieldSpec { name: "links_json", kind: "json", label: "Navigation Links (JSON)", description: "JSON object with header array of { label, href }.", default_value: "{\"header\":[{\"label\":\"Journal\",\"href\":\"/journal\"},{\"label\":\"About\",\"href\":\"/about\"}]}" }),
         ]
     }
 

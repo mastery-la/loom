@@ -81,7 +81,7 @@ priv fn take_pending(mut s: StudioState, req_id: u32) -> Option<RpcKind> {
     for i in 0u64..s.pending.len() {
         if s.pending[i].req_id == req_id {
             let k = s.pending[i].kind
-            let _ = try s.pending.remove(i)
+            let _removed = try { s.pending.remove(i)? } catch { std.NotFound { .. } => InFlight { req_id, kind: k } }
             return .Some(k)
         }
     }

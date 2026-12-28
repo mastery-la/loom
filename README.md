@@ -1,153 +1,55 @@
-# Loom
+# Loom (Blood Edition)
 
-A self-hosted **Cloudflare CMS** monorepo template designed to be forked and shipped alongside your website in one TypeScript repository.
+Self-hosted **Cloudflare CMS** monorepo template written **full-stack in [Blood](https://blood-lang.org)** — backend, ActiveRecord SQLite/D1 ORM, Email OTP authentication, binary wire protocol, Tier 0 public website, and Tier 2 WebAssembly Admin Studio — deployed as a **single Cloudflare Worker** with **Alchemy v2**.
 
-Loom brings together Cloudflare's native primitives with a clean, extensible stack:
+## Architecture
 
-- **Infrastructure & Tooling:** [Alchemy](https://alchemy.run) Single Stack monorepo (`alchemy.run.ts`) + **Turborepo** + **Vite+ (`vp`)** (Oxfmt, `@cloudflare/oxlint-config/vite-plus`, Vitest 5, staged hooks) + **pnpm**
-- **Cloudflare Native:** **D1** (SQLite + auto-applied migrations), **R2** (media storage), **Cloudflare Images** (edge transforms + local Sharp emulation), and **Cloudflare Email Service** (`send_email` binding)
-- **Backend (`apps/api`):** **Effect-TS 4** composable service & router layers + **Drizzle ORM** + **Better Auth** (passwordless 6-digit Email OTP)
-- **CMS Studio (`apps/studio`):** **TanStack Start** + **UI SDK** (`@ui-sdk/react`, `@ui-sdk/core`) + **Tailwind CSS v4**
-- **Starter Website (`apps/web`):** **TanStack Start** pre-wired to Loom's typed Content Delivery SDK (`@loom/client`)
+- **One Cloudflare Worker, one origin:** `apps/worker` (`worker.wasm`, ~766 KB raw) + a ~280-line JSPI host shim (`host/worker.mjs`) serve everything:
+  - `/`, `/journal`, `/journal/:slug`, `/:slug` — **Tier 0 public website** (`0 B JS`, `0 B WASM`, GFM Markdown via `pkg/md`, NYT × Tumblr serif typography).
+  - `/studio`, `/studio/*` — **Tier 2 Apple-inspired Studio SPA** (`studio.wasm`, ~306 KB raw + `blood-dom.min.js`) communicating over the `LOOM` v1 binary RPC wire protocol (`/api/rpc`).
+  - `/api/content/*`, `/api/globals/*` — Public JSON Content Delivery API with CORS and scoped Bearer `read:drafts` preview.
+  - `/media/:id?w=&h=&fit=&f=&q=` — R2 media delivery with on-the-fly Cloudflare Images edge transforms.
+- **Per-type ActiveRecord tables in Cloudflare D1:** Collections (`pages`, `posts`, `authors`) and singleton globals (`site_settings`, `navigation`) each live in their own typed SQLite table generated from `@derive(sql.Table)` structs in `pkg/loom_schema`.
+- **Extractable Blood packages (`pkg/`):** Pull individual libraries directly into other Blood projects via Git:
+  - `pkg/loom_auth` — Email OTP + Cookie Sessions + Allowlist + CSRF (audited WebCrypto in production, deterministic test layer in `blood test`).
+  - `pkg/loom_orm` — ActiveRecord validation, cross-model revision history, and D1 DDL builder on `pkg/sql`.
+  - `pkg/loom_ui` — Apple-inspired UI primitives on `anomalyco/blood-web`.
+  - `pkg/loom_wire` — Pure-Blood `LOOM` v1 binary RPC codec + shared DTOs.
 
----
+## Prerequisites
 
-## Repository Layout
+- [Blood](https://blood-lang.org) `0.0.25` (`curl -fsSL https://blood-lang.org/install.sh | sh`)
+- LLVM `clang` + `wasm-ld` (`brew install llvm lld` on macOS)
+- Node.js `>= 22.12` + `pnpm` (for Alchemy v2 IaC)
 
-```text
-loom/
-├── alchemy.run.ts               # Single Stack root: D1, R2, Images, Email, API, Studio & Web
-├── vite.config.ts               # Vite+ unified config (Cloudflare Oxlint, Oxfmt, Vitest 5, staged)
-├── turbo.json                   # Turborepo build & typecheck pipeline
-├── apps/
-│   ├── api/                     # @loom/api    — Effect-TS CMS backend Worker
-│   ├── studio/                  # @loom/studio — TanStack Start Editorial Studio UI
-│   └── web/                     # @loom/web    — Starter TanStack Start public website
-└── packages/
-    ├── schema/                  # @loom/schema — Code-first content model (loom.config.ts)
-    ├── db/                      # @loom/db     — Drizzle ORM schema & D1 SQL migrations
-    ├── client/                  # @loom/client — Type-safe Content Delivery SDK
-    └── ui/                      # @loom/ui     — Loom Design System built on @ui-sdk/react
-```
-
----
-
-## Quick Start
-
-### 1. Fork or Use Template & Install
+## Local Development
 
 ```bash
+export PATH="$HOME/.blood/bin:$PATH"
+export BLOOD_CC="/opt/homebrew/opt/llvm/bin/clang"   # macOS Homebrew LLVM
+export BLOOD_WASM_LD="/opt/homebrew/bin/wasm-ld"
+
 pnpm install
-cp .env.example .env
+pnpm build       # compiles loom-cli, emits migrations, builds studio.wasm & worker.wasm, verifies artifacts
+pnpm test        # runs full native Blood test suite against in-memory SQLite
+pnpm dev         # boots local single Cloudflare Worker + D1 + R2 + Images via Alchemy v2
 ```
 
-### 2. Run Everything Locally (Alchemy Dev)
+Open:
+- **Public website:** `http://localhost:1337/`
+- **Loom Studio:** `http://localhost:1337/studio` (enter any email locally; the 6-digit dev OTP appears right in the sign-in banner and terminal log)
+
+## Deploy to Cloudflare
 
 ```bash
-pnpm dev
+pnpm build
+pnpm deploy:prod
 ```
 
-`alchemy dev` boots the entire Single Stack locally with `workerd`:
-
-- Emulated **Cloudflare D1** (automatically migrated from `packages/db/migrations`)
-- Emulated **Cloudflare R2** bucket & **Cloudflare Images** transforms (via Sharp)
-- Local **Cloudflare Email** simulator — 6-digit OTP sign-in codes are written to `.alchemy/local/email` and printed directly in your terminal so you can sign in right away.
-
-### 3. Customize Your Content Schema
-
-Edit [`packages/schema/src/loom.config.ts`](./packages/schema/src/loom.config.ts) to define your own collections and globals:
-
-```ts
-export const products = defineCollection({
-  slug: "products",
-  label: "Products",
-  singularLabel: "Product",
-  titleField: "name",
-  slugField: "slug",
-  fields: {
-    name: f.text({ label: "Name", required: true }),
-    slug: f.slug({ label: "Slug", from: "name" }),
-    price: f.number({ label: "Price (USD)", required: true }),
-    photo: f.media({ label: "Product Photo" }),
-  },
-});
-```
-
-Loom Studio automatically renders forms, validation, and draft/publish workflows for your new collection, and `@loom/client` infers exact return types in `apps/web`.
-
-### 4. Build Your Website in `apps/web`
-
-`apps/web` is a standalone TanStack Start application already connected to `@loom/client`:
-
-```ts
-import { createLoomClient } from "@loom/client";
-
-import type { AppLoomConfig } from "@loom/schema";
-
-const loom = createLoomClient<AppLoomConfig>({
-  baseUrl: process.env.LOOM_API_URL!,
-});
-
-const { entries: posts } = await loom.collection("posts").list();
-const about = await loom.collection("pages").bySlug("about");
-const settings = await loom.global("site-settings").get();
-```
-
----
-
-## Deploying to Cloudflare
-
-Loom deploys straight to `*.workers.dev` by default — `apps/studio` proxies `/api/*` same-origin to `apps/api`, so first-party Better Auth cookies work out of the box with zero CORS or cross-site cookie issues. When you're ready for a custom domain, set `LOOM_DOMAIN=yourdomain.com` to automatically attach `yourdomain.com`, `studio.yourdomain.com`, and `api.yourdomain.com`.
-
-### 1. Create a Cloudflare API Token
-
-Create a token in **Cloudflare Dashboard → My Profile → API Tokens → Create Custom Token** with Account permissions:
-
-- **Workers Scripts** — Edit
-- **D1** — Edit
-- **Workers R2 Storage** — Edit
-- **Cloudflare Images** — Edit
-- **Account Secrets Store** — Edit _(used by Alchemy's encrypted remote state store)_
-- **Email Sending** — Edit _(if using Cloudflare Email Service for OTP emails)_
-- _(Optional, only when `LOOM_DOMAIN` is set)_ **Zone → Workers Routes: Edit** and **Zone → DNS: Edit**
-
-### 2. Automatic Deploys via GitHub Actions (`.github/workflows/deploy.yml`)
-
-Pushes to `main` automatically run `pnpm check`, `pnpm test`, and `alchemy deploy --stage prod --yes --no-input` using encrypted Cloudflare remote state (`LOOM_REMOTE_STATE=true`).
-
-Add these **Repository Secrets** in GitHub (**Settings → Secrets and variables → Actions**):
-
-| Secret                  | Required | Description                                                                       |
-| ----------------------- | -------- | --------------------------------------------------------------------------------- |
-| `CLOUDFLARE_API_TOKEN`  | Yes      | API token with the permissions above                                              |
-| `CLOUDFLARE_ACCOUNT_ID` | Yes      | Your Cloudflare Account ID                                                        |
-| `BETTER_AUTH_SECRET`    | Yes      | 32+ char random secret (`openssl rand -base64 32`)                                |
-| `LOOM_ADMIN_EMAILS`     | Yes      | Comma-separated emails allowed into Loom Studio                                   |
-| `LOOM_FROM_EMAIL`       | Prod OTP | Verified sender address onboarded in Cloudflare Dashboard → Email → Email Service |
-| `LOOM_DOMAIN`           | Optional | Root domain on Cloudflare (omit to deploy on `*.workers.dev`)                     |
-| `LOOM_ALLOWED_ORIGINS`  | Optional | Extra comma-separated CORS origins for external frontends                         |
-| `LOOM_CF_IMAGES_HASH`   | Optional | Cloudflare Images account hash for `imagedelivery.net` delivery URLs              |
-
-### 3. Manual Deploy from Your Machine
-
-```bash
-pnpm plan:prod     # preview Cloudflare changes against remote state
-pnpm deploy:prod   # provision & deploy D1, R2, Images, Email, API, Web & Studio
-```
-
----
-
-## Scripts
-
-| Command            | Description                                                             |
-| ------------------ | ----------------------------------------------------------------------- |
-| `pnpm dev`         | Run the full Alchemy single stack locally                               |
-| `pnpm check`       | Run Vite+ `vp check` (Oxfmt + type-aware Cloudflare Oxlint) + `tsc`     |
-| `pnpm fmt`         | Format all files with Vite+ Oxfmt (including import & Tailwind sorting) |
-| `pnpm test`        | Run unit tests via Vite+ (`vp test run`)                                |
-| `pnpm staged`      | Run Vite+ staged-file checks (`vp check --fix`)                         |
-| `pnpm build`       | Build all apps via Turborepo                                            |
-| `pnpm typecheck`   | Typecheck every workspace package and root configs                      |
-| `pnpm db:generate` | Generate a new Drizzle v1 SQL migration in `packages/db/migrations`     |
-| `pnpm plan`        | Preview Cloudflare infrastructure changes                               |
-| `pnpm deploy`      | Provision and deploy the full stack to Cloudflare                       |
+Configure optional production environment variables in `.env` or GitHub Actions secrets:
+- `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`
+- `ALCHEMY_STATE_TOKEN`, `ALCHEMY_PASSWORD` (for Alchemy v2 encrypted remote state)
+- `BETTER_AUTH_SECRET` (32+ char HMAC signing secret for OTPs)
+- `LOOM_ADMIN_EMAILS` (comma-separated allowlist)
+- `LOOM_FROM_EMAIL` (verified Cloudflare Email Service sender)
+- `LOOM_DOMAIN` (optional custom domain; defaults to `*.workers.dev`)

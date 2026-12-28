@@ -2,6 +2,7 @@ import path from "node:path";
 
 import { D1, Email, Images, providers, R2, state, Worker } from "@alchemy.run/cloudflare";
 import { localState, Stack, Stage } from "alchemy";
+import * as Output from "alchemy/Output";
 import { Redacted as ConfigRedacted, withDefault } from "effect/Config";
 import { gen } from "effect/Effect";
 import { make as makeRedacted } from "effect/Redacted";
@@ -83,7 +84,7 @@ export default Stack(
 
     return {
       url: loom.url,
-      studioUrl: `${loom.url}/studio`,
+      studioUrl: Output.interpolate`${loom.url}/studio`,
       databaseId: db.databaseId,
       mediaBucket: media.bucketName,
     };
