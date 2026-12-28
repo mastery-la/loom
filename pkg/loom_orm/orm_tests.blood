@@ -1,0 +1,29 @@
+namespace loom_orm
+
+test "slugify normalizes titles cleanly" {
+    assert slugify("Publishing Fast Websites on Cloudflare!") == "publishing-fast-websites-on-cloudflare"
+    assert slugify("   Hello --- World 2026   ") == "hello-world-2026"
+    assert slugify("!!!") == "untitled"
+}
+
+test "RevisionRow records, increments version, and queries in descending order" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        let b = SchemaBuilder.new()
+        b.push_ddl(RevisionRow.create_table_sql(.Sqlite))
+        b.push_ddl("CREATE INDEX IF NOT EXISTS revisions_lookup_idx ON revisions(collection, record_id, version DESC)")
+        sql.exec_script(b.render_sql())?
+
+        let r1 = record_revision("rev_1", "posts", "post_1", "First", "first", "draft", "{}", .Some("u1"), "2026-12-28T00:00:00Z")?
+        let r2 = record_revision("rev_2", "posts", "post_1", "Second", "first", "published", "{}", .Some("u1"), "2026-12-28T00:01:00Z")?
+        assert r1.version == 1i64
+        assert r2.version == 2i64
+
+        let all = list_revisions("posts", "post_1")?
+        assert all.len() == 2u64
+        assert all[0].id == "rev_2"
+        assert all[1].id == "rev_1"
+
+        let found = find_revision("posts", "post_1", "rev_1")?
+        assert found.title == "First"
+    }
+}

@@ -1,0 +1,9 @@
+/// Shared wire protocol DTOs and pure-Blood binary RPC codec (`LOOM` v1)
+/// shared between Loom Studio (browser wasm32) and the Cloudflare Worker (edge wasm32).
+Package {
+    name: "loom_wire"
+    src: "."
+    deps: []
+    caps: []
+    test_caps: []
+}

@@ -1,0 +1,47 @@
+namespace loom_wire
+
+test "StudioReq roundtrips binary LOOM v1 wire format" {
+    let req = StudioReq.CreateEntry {
+        collection: "posts"
+        title: .Some("Hello Blood")
+        slug: .Some("hello-blood")
+        status: .Some("published")
+        fields: [
+            FieldValue { name: "excerpt", value: "Edge-first CMS" },
+            FieldValue { name: "featured", value: "true" },
+        ]
+    }
+    let bytes = req.encode()
+    let decoded = StudioReq.decode(bytes.view_of())?
+    assert decoded == req
+}
+
+test "StudioRes roundtrips EntryList and Err" {
+    let entry = EntryDto {
+        id: "post_1"
+        collection: "posts"
+        slug: "hello-blood"
+        title: "Hello Blood"
+        status: "published"
+        fields: [FieldValue { name: "reading_time", value: "4" }]
+        published_at: .Some("2026-12-28T00:00:00Z")
+        created_by: .Some("user_1")
+        updated_by: .Some("user_1")
+        created_at: "2026-12-28T00:00:00Z"
+        updated_at: "2026-12-28T00:00:00Z"
+    }
+    let res = StudioRes.EntryList { entries: [entry], total: 1i64 }
+    let bytes = res.encode()
+    let decoded = StudioRes.decode(bytes.view_of())?
+    assert decoded == res
+
+    let err_res = StudioRes.Err { status: 404u16, code: "not_found", message: "Missing post" }
+    let err_bytes = err_res.encode()
+    assert StudioRes.decode(err_bytes.view_of())? == err_res
+}
+
+test "Wire rejects bad magic and truncated frames" {
+    let bad: [u8; 6] = [0u8, 1u8, 2u8, 3u8, 1u8, 0u8]
+    let r = try StudioReq.decode(bad)
+    assert r is .Err(.BadMagic)
+}

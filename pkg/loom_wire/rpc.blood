@@ -1,0 +1,504 @@
+/// Exhaustive typed RPC messages (`StudioReq` / `StudioRes`) encoded in the `LOOM` v1 binary wire format.
+namespace loom_wire
+
+@derive(Eq, Show)
+pub enum StudioReq {
+    GetSession
+    SendOtp { email: str }
+    VerifyOtp { email: str, code: str }
+    SignOut
+    GetSchema
+    GetStats
+    SeedDefault
+    ListEntries { collection: str, status: Option<str>, search: Option<str>, limit: i64, offset: i64 }
+    GetEntry { collection: str, id: str }
+    CreateEntry { collection: str, title: Option<str>, slug: Option<str>, status: Option<str>, fields: Vec<FieldValue> }
+    UpdateEntry { collection: str, id: str, title: Option<str>, slug: Option<str>, status: Option<str>, fields: Vec<FieldValue> }
+    DeleteEntry { collection: str, id: str }
+    ListRevisions { collection: str, id: str }
+    RestoreRevision { collection: str, id: str, revision_id: str }
+    GetGlobal { slug: str }
+    SaveGlobal { slug: str, fields: Vec<FieldValue> }
+    ListMedia { search: Option<str>, folder: Option<str>, limit: i64 }
+    UpdateMedia { id: str, alt: Option<str>, folder: Option<str> }
+    DeleteMedia { id: str }
+    ListApiKeys
+    CreateApiKey { name: str, scopes: Vec<str> }
+    RevokeApiKey { id: str }
+    RenderMarkdown { markdown: str }
+}
+
+@derive(Eq, Show)
+pub enum StudioRes {
+    Ok
+    Err { status: u16, code: str, message: str }
+    Session { user: Option<UserDto>, dev_mode: bool }
+    OtpSent { dev_code: Option<str> }
+    Schema(SchemaManifest)
+    Stats(DashboardStats)
+    Seeded { seeded: bool }
+    EntryList { entries: Vec<EntryDto>, total: i64 }
+    Entry(EntryDto)
+    RevisionList(Vec<RevisionDto>)
+    Global(GlobalDto)
+    MediaList(Vec<MediaDto>)
+    Media(MediaDto)
+    ApiKeyList(Vec<ApiKeyDto>)
+    ApiKeyCreated { key: ApiKeyDto, plaintext: str }
+    Html(str)
+}
+
+// ── Field/DTO binary encoders & decoders ────────────────────────────────────
+
+priv fn write_fields(mut w: Writer, fields: [FieldValue]) {
+    w.u32(fields.len().to_u32())
+    for i in 0u64..fields.len() {
+        w.str(fields[i].name)
+        w.str(fields[i].value)
+    }
+}
+
+priv fn read_fields(mut r: Reader, d: [u8]) -> Vec<FieldValue> fails { WireError } {
+    let n = r.u32(d)?.to_u64()
+    if n > 1000u64 { fail .Truncated }
+    let out: Vec<FieldValue> = Vec.with_capacity<FieldValue>(n)
+    for _i in 0u64..n {
+        let name = r.str(d)?
+        let value = r.str(d)?
+        out.push(FieldValue { name, value })
+    }
+    out
+}
+
+priv fn write_field_meta(mut w: Writer, f: FieldMeta) {
+    w.str(f.name)
+    w.str(f.kind)
+    w.str(f.label)
+    w.str(f.placeholder)
+    w.str(f.description)
+    w.bool(f.required)
+    w.str(f.default_value)
+    w.str(f.slug_from)
+    w.str(f.relation_collection)
+    w.i64(f.rows)
+    w.opt_i64(f.min_val)
+    w.opt_i64(f.max_val)
+    w.u32(f.options.len().to_u32())
+    for i in 0u64..f.options.len() {
+        w.str(f.options[i].label)
+        w.str(f.options[i].value)
+    }
+}
+
+priv fn read_field_meta(mut r: Reader, d: [u8]) -> FieldMeta fails { WireError } {
+    let name = r.str(d)?
+    let kind = r.str(d)?
+    let label = r.str(d)?
+    let placeholder = r.str(d)?
+    let description = r.str(d)?
+    let required = r.bool(d)?
+    let default_value = r.str(d)?
+    let slug_from = r.str(d)?
+    let relation_collection = r.str(d)?
+    let rows = r.i64(d)?
+    let min_val = r.opt_i64(d)?
+    let max_val = r.opt_i64(d)?
+    let opt_n = r.u32(d)?.to_u64()
+    if opt_n > 1000u64 { fail .Truncated }
+    let options: Vec<SelectOption> = Vec.with_capacity<SelectOption>(opt_n)
+    for _i in 0u64..opt_n {
+        let ol = r.str(d)?
+        let ov = r.str(d)?
+        options.push(SelectOption { label: ol, value: ov })
+    }
+    FieldMeta {
+        name, kind, label, placeholder, description, required,
+        default_value, slug_from, relation_collection, rows,
+        min_val, max_val, options: move options,
+    }
+}
+
+priv fn write_user(mut w: Writer, u: UserDto) {
+    w.str(u.id)
+    w.str(u.email)
+    w.str(u.name)
+    w.str(u.role)
+}
+
+priv fn read_user(mut r: Reader, d: [u8]) -> UserDto fails { WireError } {
+    UserDto { id: r.str(d)?, email: r.str(d)?, name: r.str(d)?, role: r.str(d)? }
+}
+
+priv fn write_entry(mut w: Writer, e: EntryDto) {
+    w.str(e.id)
+    w.str(e.collection)
+    w.str(e.slug)
+    w.str(e.title)
+    w.str(e.status)
+    write_fields(mut w, e.fields.view_of())
+    w.opt_str(e.published_at)
+    w.opt_str(e.created_by)
+    w.opt_str(e.updated_by)
+    w.str(e.created_at)
+    w.str(e.updated_at)
+}
+
+priv fn read_entry(mut r: Reader, d: [u8]) -> EntryDto fails { WireError } {
+    EntryDto {
+        id: r.str(d)?,
+        collection: r.str(d)?,
+        slug: r.str(d)?,
+        title: r.str(d)?,
+        status: r.str(d)?,
+        fields: read_fields(mut r, d)?,
+        published_at: r.opt_str(d)?,
+        created_by: r.opt_str(d)?,
+        updated_by: r.opt_str(d)?,
+        created_at: r.str(d)?,
+        updated_at: r.str(d)?,
+    }
+}
+
+priv fn write_revision(mut w: Writer, rev: RevisionDto) {
+    w.str(rev.id)
+    w.str(rev.collection)
+    w.str(rev.record_id)
+    w.i64(rev.version)
+    w.str(rev.title)
+    w.str(rev.slug)
+    w.str(rev.status)
+    w.str(rev.snapshot_json)
+    w.opt_str(rev.created_by)
+    w.str(rev.created_at)
+}
+
+priv fn read_revision(mut r: Reader, d: [u8]) -> RevisionDto fails { WireError } {
+    RevisionDto {
+        id: r.str(d)?,
+        collection: r.str(d)?,
+        record_id: r.str(d)?,
+        version: r.i64(d)?,
+        title: r.str(d)?,
+        slug: r.str(d)?,
+        status: r.str(d)?,
+        snapshot_json: r.str(d)?,
+        created_by: r.opt_str(d)?,
+        created_at: r.str(d)?,
+    }
+}
+
+priv fn write_media(mut w: Writer, m: MediaDto) {
+    w.str(m.id)
+    w.str(m.r2_key)
+    w.str(m.filename)
+    w.str(m.mime_type)
+    w.i64(m.size)
+    w.opt_i64(m.width)
+    w.opt_i64(m.height)
+    w.str(m.alt)
+    w.str(m.folder)
+    w.str(m.url)
+    w.opt_str(m.uploaded_by)
+    w.str(m.created_at)
+    w.str(m.updated_at)
+}
+
+priv fn read_media(mut r: Reader, d: [u8]) -> MediaDto fails { WireError } {
+    MediaDto {
+        id: r.str(d)?,
+        r2_key: r.str(d)?,
+        filename: r.str(d)?,
+        mime_type: r.str(d)?,
+        size: r.i64(d)?,
+        width: r.opt_i64(d)?,
+        height: r.opt_i64(d)?,
+        alt: r.str(d)?,
+        folder: r.str(d)?,
+        url: r.str(d)?,
+        uploaded_by: r.opt_str(d)?,
+        created_at: r.str(d)?,
+        updated_at: r.str(d)?,
+    }
+}
+
+priv fn write_api_key(mut w: Writer, k: ApiKeyDto) {
+    w.str(k.id)
+    w.str(k.name)
+    w.str(k.key_prefix)
+    w.str_vec(k.scopes.view_of())
+    w.opt_str(k.last_used_at)
+    w.opt_str(k.expires_at)
+    w.str(k.created_at)
+    w.opt_str(k.revoked_at)
+}
+
+priv fn read_api_key(mut r: Reader, d: [u8]) -> ApiKeyDto fails { WireError } {
+    ApiKeyDto {
+        id: r.str(d)?,
+        name: r.str(d)?,
+        key_prefix: r.str(d)?,
+        scopes: r.str_vec(d)?,
+        last_used_at: r.opt_str(d)?,
+        expires_at: r.opt_str(d)?,
+        created_at: r.str(d)?,
+        revoked_at: r.opt_str(d)?,
+    }
+}
+
+// ── StudioReq encode/decode ─────────────────────────────────────────────────
+
+pub fn StudioReq.encode(req: StudioReq) -> Vec<u8> {
+    let w = Writer.new()
+    match req {
+        .GetSession => w.u8(1u8),
+        .SendOtp { email } => { w.u8(2u8); w.str(email) }
+        .VerifyOtp { email, code } => { w.u8(3u8); w.str(email); w.str(code) }
+        .SignOut => w.u8(4u8),
+        .GetSchema => w.u8(5u8),
+        .GetStats => w.u8(6u8),
+        .SeedDefault => w.u8(7u8),
+        .ListEntries { collection, status, search, limit, offset } => {
+            w.u8(8u8); w.str(collection); w.opt_str(status); w.opt_str(search); w.i64(limit); w.i64(offset)
+        }
+        .GetEntry { collection, id } => { w.u8(9u8); w.str(collection); w.str(id) }
+        .CreateEntry { collection, title, slug, status, fields } => {
+            w.u8(10u8); w.str(collection); w.opt_str(title); w.opt_str(slug); w.opt_str(status); write_fields(mut w, fields.view_of())
+        }
+        .UpdateEntry { collection, id, title, slug, status, fields } => {
+            w.u8(11u8); w.str(collection); w.str(id); w.opt_str(title); w.opt_str(slug); w.opt_str(status); write_fields(mut w, fields.view_of())
+        }
+        .DeleteEntry { collection, id } => { w.u8(12u8); w.str(collection); w.str(id) }
+        .ListRevisions { collection, id } => { w.u8(13u8); w.str(collection); w.str(id) }
+        .RestoreRevision { collection, id, revision_id } => { w.u8(14u8); w.str(collection); w.str(id); w.str(revision_id) }
+        .GetGlobal { slug } => { w.u8(15u8); w.str(slug) }
+        .SaveGlobal { slug, fields } => { w.u8(16u8); w.str(slug); write_fields(mut w, fields.view_of()) }
+        .ListMedia { search, folder, limit } => { w.u8(17u8); w.opt_str(search); w.opt_str(folder); w.i64(limit) }
+        .UpdateMedia { id, alt, folder } => { w.u8(18u8); w.str(id); w.opt_str(alt); w.opt_str(folder) }
+        .DeleteMedia { id } => { w.u8(19u8); w.str(id) }
+        .ListApiKeys => w.u8(20u8),
+        .CreateApiKey { name, scopes } => { w.u8(21u8); w.str(name); w.str_vec(scopes.view_of()) }
+        .RevokeApiKey { id } => { w.u8(22u8); w.str(id) }
+        .RenderMarkdown { markdown } => { w.u8(23u8); w.str(markdown) }
+    }
+    w.finish()
+}
+
+pub fn StudioReq.decode(d: [u8]) -> StudioReq fails { WireError } {
+    let r = Reader.open(d)?
+    let tag = r.u8(d)?
+    if tag == 1u8 { return .GetSession }
+    if tag == 2u8 { return .SendOtp { email: r.str(d)? } }
+    if tag == 3u8 { return .VerifyOtp { email: r.str(d)?, code: r.str(d)? } }
+    if tag == 4u8 { return .SignOut }
+    if tag == 5u8 { return .GetSchema }
+    if tag == 6u8 { return .GetStats }
+    if tag == 7u8 { return .SeedDefault }
+    if tag == 8u8 {
+        return .ListEntries {
+            collection: r.str(d)?, status: r.opt_str(d)?, search: r.opt_str(d)?,
+            limit: r.i64(d)?, offset: r.i64(d)?,
+        }
+    }
+    if tag == 9u8 { return .GetEntry { collection: r.str(d)?, id: r.str(d)? } }
+    if tag == 10u8 {
+        return .CreateEntry {
+            collection: r.str(d)?, title: r.opt_str(d)?, slug: r.opt_str(d)?,
+            status: r.opt_str(d)?, fields: read_fields(mut r, d)?,
+        }
+    }
+    if tag == 11u8 {
+        return .UpdateEntry {
+            collection: r.str(d)?, id: r.str(d)?, title: r.opt_str(d)?,
+            slug: r.opt_str(d)?, status: r.opt_str(d)?, fields: read_fields(mut r, d)?,
+        }
+    }
+    if tag == 12u8 { return .DeleteEntry { collection: r.str(d)?, id: r.str(d)? } }
+    if tag == 13u8 { return .ListRevisions { collection: r.str(d)?, id: r.str(d)? } }
+    if tag == 14u8 { return .RestoreRevision { collection: r.str(d)?, id: r.str(d)?, revision_id: r.str(d)? } }
+    if tag == 15u8 { return .GetGlobal { slug: r.str(d)? } }
+    if tag == 16u8 { return .SaveGlobal { slug: r.str(d)?, fields: read_fields(mut r, d)? } }
+    if tag == 17u8 { return .ListMedia { search: r.opt_str(d)?, folder: r.opt_str(d)?, limit: r.i64(d)? } }
+    if tag == 18u8 { return .UpdateMedia { id: r.str(d)?, alt: r.opt_str(d)?, folder: r.opt_str(d)? } }
+    if tag == 19u8 { return .DeleteMedia { id: r.str(d)? } }
+    if tag == 20u8 { return .ListApiKeys }
+    if tag == 21u8 { return .CreateApiKey { name: r.str(d)?, scopes: r.str_vec(d)? } }
+    if tag == 22u8 { return .RevokeApiKey { id: r.str(d)? } }
+    if tag == 23u8 { return .RenderMarkdown { markdown: r.str(d)? } }
+    fail .InvalidTag
+}
+
+// ── StudioRes encode/decode ─────────────────────────────────────────────────
+
+pub fn StudioRes.encode(res: StudioRes) -> Vec<u8> {
+    let w = Writer.new()
+    match res {
+        .Ok => w.u8(1u8),
+        .Err { status, code, message } => { w.u8(2u8); w.u16(status); w.str(code); w.str(message) }
+        .Session { user, dev_mode } => {
+            w.u8(3u8)
+            match user {
+                .None => w.u8(0u8),
+                .Some(u) => { w.u8(1u8); write_user(mut w, u) }
+            }
+            w.bool(dev_mode)
+        }
+        .OtpSent { dev_code } => { w.u8(4u8); w.opt_str(dev_code) }
+        .Schema(m) => {
+            w.u8(5u8)
+            w.str(m.name)
+            w.str(m.description)
+            w.u32(m.collections.len().to_u32())
+            for i in 0u64..m.collections.len() {
+                let c = m.collections[i]
+                w.str(c.slug); w.str(c.table_name); w.str(c.label); w.str(c.singular_label)
+                w.str(c.description); w.str(c.icon); w.str(c.title_field); w.str(c.slug_field)
+                w.u32(c.fields.len().to_u32())
+                for j in 0u64..c.fields.len() { write_field_meta(mut w, c.fields[j]) }
+            }
+            w.u32(m.globals.len().to_u32())
+            for i in 0u64..m.globals.len() {
+                let g = m.globals[i]
+                w.str(g.slug); w.str(g.table_name); w.str(g.label); w.str(g.description); w.str(g.icon)
+                w.u32(g.fields.len().to_u32())
+                for j in 0u64..g.fields.len() { write_field_meta(mut w, g.fields[j]) }
+            }
+        }
+        .Stats(st) => {
+            w.u8(6u8)
+            w.u32(st.collections.len().to_u32())
+            for i in 0u64..st.collections.len() {
+                let cs = st.collections[i]
+                w.str(cs.slug); w.str(cs.label); w.i64(cs.total); w.i64(cs.published); w.i64(cs.draft)
+            }
+            w.i64(st.total_entries); w.i64(st.published_entries); w.i64(st.draft_entries)
+            w.i64(st.media_count); w.i64(st.api_key_count)
+            w.u32(st.recent.len().to_u32())
+            for i in 0u64..st.recent.len() { write_entry(mut w, st.recent[i]) }
+        }
+        .Seeded { seeded } => { w.u8(7u8); w.bool(seeded) }
+        .EntryList { entries, total } => {
+            w.u8(8u8)
+            w.i64(total)
+            w.u32(entries.len().to_u32())
+            for i in 0u64..entries.len() { write_entry(mut w, entries[i]) }
+        }
+        .Entry(e) => { w.u8(9u8); write_entry(mut w, e) }
+        .RevisionList(revs) => {
+            w.u8(10u8)
+            w.u32(revs.len().to_u32())
+            for i in 0u64..revs.len() { write_revision(mut w, revs[i]) }
+        }
+        .Global(g) => {
+            w.u8(11u8)
+            w.str(g.slug); write_fields(mut w, g.fields.view_of()); w.opt_str(g.updated_by); w.str(g.updated_at)
+        }
+        .MediaList(ms) => {
+            w.u8(12u8)
+            w.u32(ms.len().to_u32())
+            for i in 0u64..ms.len() { write_media(mut w, ms[i]) }
+        }
+        .Media(m) => { w.u8(13u8); write_media(mut w, m) }
+        .ApiKeyList(ks) => {
+            w.u8(14u8)
+            w.u32(ks.len().to_u32())
+            for i in 0u64..ks.len() { write_api_key(mut w, ks[i]) }
+        }
+        .ApiKeyCreated { key, plaintext } => { w.u8(15u8); write_api_key(mut w, key); w.str(plaintext) }
+        .Html(h) => { w.u8(16u8); w.str(h) }
+    }
+    w.finish()
+}
+
+pub fn StudioRes.decode(d: [u8]) -> StudioRes fails { WireError } {
+    let r = Reader.open(d)?
+    let tag = r.u8(d)?
+    if tag == 1u8 { return .Ok }
+    if tag == 2u8 { return .Err { status: r.u16(d)?, code: r.str(d)?, message: r.str(d)? } }
+    if tag == 3u8 {
+        let has_u = r.u8(d)?
+        let user: Option<UserDto> = if has_u == 0u8 { .None } else if has_u == 1u8 { .Some(read_user(mut r, d)?) } else { fail .InvalidTag }
+        return .Session { user, dev_mode: r.bool(d)? }
+    }
+    if tag == 4u8 { return .OtpSent { dev_code: r.opt_str(d)? } }
+    if tag == 5u8 {
+        let name = r.str(d)?
+        let description = r.str(d)?
+        let cn = r.u32(d)?.to_u64()
+        let collections: Vec<CollectionMeta> = Vec.with_capacity<CollectionMeta>(cn)
+        for _i in 0u64..cn {
+            let slug = r.str(d)?; let table_name = r.str(d)?; let label = r.str(d)?; let singular_label = r.str(d)?
+            let desc = r.str(d)?; let icon = r.str(d)?; let title_field = r.str(d)?; let slug_field = r.str(d)?
+            let fn_cnt = r.u32(d)?.to_u64()
+            let fields: Vec<FieldMeta> = Vec.with_capacity<FieldMeta>(fn_cnt)
+            for _j in 0u64..fn_cnt { fields.push(read_field_meta(mut r, d)?) }
+            collections.push(CollectionMeta {
+                slug, table_name, label, singular_label, description: desc, icon,
+                title_field, slug_field, fields: move fields,
+            })
+        }
+        let gn = r.u32(d)?.to_u64()
+        let globals: Vec<GlobalMeta> = Vec.with_capacity<GlobalMeta>(gn)
+        for _i in 0u64..gn {
+            let slug = r.str(d)?; let table_name = r.str(d)?; let label = r.str(d)?; let desc = r.str(d)?; let icon = r.str(d)?
+            let fn_cnt = r.u32(d)?.to_u64()
+            let fields: Vec<FieldMeta> = Vec.with_capacity<FieldMeta>(fn_cnt)
+            for _j in 0u64..fn_cnt { fields.push(read_field_meta(mut r, d)?) }
+            globals.push(GlobalMeta { slug, table_name, label, description: desc, icon, fields: move fields })
+        }
+        return .Schema(SchemaManifest { name, description, collections: move collections, globals: move globals })
+    }
+    if tag == 6u8 {
+        let cn = r.u32(d)?.to_u64()
+        let collections: Vec<CollectionStat> = Vec.with_capacity<CollectionStat>(cn)
+        for _i in 0u64..cn {
+            collections.push(CollectionStat {
+                slug: r.str(d)?, label: r.str(d)?, total: r.i64(d)?, published: r.i64(d)?, draft: r.i64(d)?,
+            })
+        }
+        let total_entries = r.i64(d)?; let published_entries = r.i64(d)?; let draft_entries = r.i64(d)?
+        let media_count = r.i64(d)?; let api_key_count = r.i64(d)?
+        let rn = r.u32(d)?.to_u64()
+        let recent: Vec<EntryDto> = Vec.with_capacity<EntryDto>(rn)
+        for _i in 0u64..rn { recent.push(read_entry(mut r, d)?) }
+        return .Stats(DashboardStats {
+            collections: move collections, total_entries, published_entries, draft_entries,
+            media_count, api_key_count, recent: move recent,
+        })
+    }
+    if tag == 7u8 { return .Seeded { seeded: r.bool(d)? } }
+    if tag == 8u8 {
+        let total = r.i64(d)?
+        let n = r.u32(d)?.to_u64()
+        let entries: Vec<EntryDto> = Vec.with_capacity<EntryDto>(n)
+        for _i in 0u64..n { entries.push(read_entry(mut r, d)?) }
+        return .EntryList { entries: move entries, total }
+    }
+    if tag == 9u8 { return .Entry(read_entry(mut r, d)?) }
+    if tag == 10u8 {
+        let n = r.u32(d)?.to_u64()
+        let revs: Vec<RevisionDto> = Vec.with_capacity<RevisionDto>(n)
+        for _i in 0u64..n { revs.push(read_revision(mut r, d)?) }
+        return .RevisionList(move revs)
+    }
+    if tag == 11u8 {
+        return .Global(GlobalDto {
+            slug: r.str(d)?, fields: read_fields(mut r, d)?, updated_by: r.opt_str(d)?, updated_at: r.str(d)?,
+        })
+    }
+    if tag == 12u8 {
+        let n = r.u32(d)?.to_u64()
+        let ms: Vec<MediaDto> = Vec.with_capacity<MediaDto>(n)
+        for _i in 0u64..n { ms.push(read_media(mut r, d)?) }
+        return .MediaList(move ms)
+    }
+    if tag == 13u8 { return .Media(read_media(mut r, d)?) }
+    if tag == 14u8 {
+        let n = r.u32(d)?.to_u64()
+        let ks: Vec<ApiKeyDto> = Vec.with_capacity<ApiKeyDto>(n)
+        for _i in 0u64..n { ks.push(read_api_key(mut r, d)?) }
+        return .ApiKeyList(move ks)
+    }
+    if tag == 15u8 { return .ApiKeyCreated { key: read_api_key(mut r, d)?, plaintext: r.str(d)? } }
+    if tag == 16u8 { return .Html(r.str(d)?) }
+    fail .InvalidTag
+}

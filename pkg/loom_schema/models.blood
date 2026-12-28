@@ -1,0 +1,191 @@
+/// Per-type ActiveRecord SQLite/D1 models (`@derive(sql.Table)`):
+/// Each collection (`pages`, `posts`, `authors`) and global (`site_settings`, `navigation`)
+/// has its own strongly typed SQL table instead of a generic shared JSON blob.
+namespace loom_schema
+
+// ── Collection Models ───────────────────────────────────────────────────────
+
+@derive(sql.Table, std.Json, Eq, Show)
+@sql.Table(name: "pages")
+pub struct Page {
+    @sql.Table(pk: true) pub id: str
+    @sql.Table(unique: true) pub slug: str
+    pub title: str
+    @sql.Table(default_expr: "'draft'") pub status: str
+    @sql.Table(default_expr: "''") pub eyebrow: str
+    @sql.Table(default_expr: "''") pub summary: str
+    pub hero_image_id: Option<str>
+    @sql.Table(default_expr: "''") pub body: str
+    @sql.Table(default_expr: "0") pub show_in_nav: bool
+    @sql.Table(default_expr: "''") pub seo_title: str
+    @sql.Table(default_expr: "''") pub seo_description: str
+    pub published_at: Option<str>
+    pub created_by: Option<str>
+    pub updated_by: Option<str>
+    pub created_at: str
+    pub updated_at: str
+}
+
+@derive(sql.Table, std.Json, Eq, Show)
+@sql.Table(name: "posts")
+pub struct Post {
+    @sql.Table(pk: true) pub id: str
+    @sql.Table(unique: true) pub slug: str
+    pub title: str
+    @sql.Table(default_expr: "'draft'") pub status: str
+    @sql.Table(default_expr: "''") pub excerpt: str
+    @sql.Table(default_expr: "'craft'") pub category: str
+    pub author_id: Option<str>
+    pub cover_image_id: Option<str>
+    pub published_date: Option<str>
+    @sql.Table(default_expr: "4") pub reading_time: i64
+    @sql.Table(default_expr: "0") pub featured: bool
+    @sql.Table(default_expr: "''") pub tags: str
+    @sql.Table(default_expr: "''") pub body: str
+    pub published_at: Option<str>
+    pub created_by: Option<str>
+    pub updated_by: Option<str>
+    pub created_at: str
+    pub updated_at: str
+}
+
+@derive(sql.Table, std.Json, Eq, Show)
+@sql.Table(name: "authors")
+pub struct Author {
+    @sql.Table(pk: true) pub id: str
+    @sql.Table(unique: true) pub slug: str
+    pub name: str
+    @sql.Table(default_expr: "'published'") pub status: str
+    @sql.Table(default_expr: "''") pub role: str
+    @sql.Table(default_expr: "''") pub bio: str
+    pub avatar_id: Option<str>
+    @sql.Table(default_expr: "''") pub website: str
+    pub published_at: Option<str>
+    pub created_by: Option<str>
+    pub updated_by: Option<str>
+    pub created_at: str
+    pub updated_at: str
+}
+
+// ── Singleton Global Models ─────────────────────────────────────────────────
+
+@derive(sql.Table, std.Json, Eq, Show)
+@sql.Table(name: "site_settings")
+pub struct SiteSettings {
+    @sql.Table(pk: true) pub id: i64
+    @sql.Table(default_expr: "'Loom'") pub site_name: str
+    @sql.Table(default_expr: "''") pub tagline: str
+    @sql.Table(default_expr: "''") pub description: str
+    pub logo_id: Option<str>
+    @sql.Table(default_expr: "'Published with Loom.'") pub footer_note: str
+    @sql.Table(default_expr: "''") pub contact_email: str
+    pub updated_by: Option<str>
+    pub updated_at: str
+}
+
+@derive(sql.Table, std.Json, Eq, Show)
+@sql.Table(name: "navigation")
+pub struct Navigation {
+    @sql.Table(pk: true) pub id: i64
+    @sql.Table(default_expr: "''") pub announcement_text: str
+    @sql.Table(default_expr: "'Open Studio'") pub primary_cta_label: str
+    @sql.Table(default_expr: "'/journal'") pub primary_cta_href: str
+    @sql.Table(default_expr: "'{}'") pub links_json: str
+    pub updated_by: Option<str>
+    pub updated_at: str
+}
+
+// ── System Models (Media & API Keys) ────────────────────────────────────────
+
+@derive(sql.Table, std.Json, Eq, Show)
+@sql.Table(name: "media")
+pub struct MediaRow {
+    @sql.Table(pk: true) pub id: str
+    @sql.Table(unique: true) pub r2_key: str
+    pub cf_image_id: Option<str>
+    pub filename: str
+    pub mime_type: str
+    pub size: i64
+    pub width: Option<i64>
+    pub height: Option<i64>
+    @sql.Table(default_expr: "''") pub alt: str
+    @sql.Table(default_expr: "'library'") pub folder: str
+    pub uploaded_by: Option<str>
+    pub created_at: str
+    pub updated_at: str
+}
+
+@derive(sql.Table, std.Json, Eq, Show)
+@sql.Table(name: "api_keys")
+pub struct ApiKeyRow {
+    @sql.Table(pk: true) pub id: str
+    pub name: str
+    pub key_prefix: str
+    @sql.Table(unique: true) pub key_hash: str
+    pub scopes_json: str
+    pub last_used_at: Option<str>
+    pub expires_at: Option<str>
+    pub created_by: Option<str>
+    pub created_at: str
+    pub revoked_at: Option<str>
+}
+
+// ── Default Global Values ───────────────────────────────────────────────────
+
+pub fn default_site_settings(now: str) -> SiteSettings {
+    SiteSettings {
+        id: 1i64
+        site_name: "Loom"
+        tagline: "Notes, essays, and pages published from your own Cloudflare stack."
+        description: "A minimal publication powered by Loom CMS on Blood."
+        logo_id: .None
+        footer_note: "Published with Loom."
+        contact_email: ""
+        updated_by: .None
+        updated_at: now.clone()
+    }
+}
+
+pub fn default_navigation(now: str) -> Navigation {
+    Navigation {
+        id: 1i64
+        announcement_text: ""
+        primary_cta_label: "Open Studio"
+        primary_cta_href: "/studio"
+        links_json: "{\"header\":[{\"label\":\"Journal\",\"href\":\"/journal\"},{\"label\":\"About\",\"href\":\"/about\"}]}"
+        updated_by: .None
+        updated_at: now.clone()
+    }
+}
+
+// ── Complete Schema DDL Generator ───────────────────────────────────────────
+
+pub fn append_cms_ddl(mut b: loom_orm.SchemaBuilder) {
+    b.push_ddl(Page.create_table_sql(.Sqlite))
+    b.push_ddl("CREATE INDEX IF NOT EXISTS pages_status_updated_idx ON pages(status, updated_at DESC)")
+
+    b.push_ddl(Post.create_table_sql(.Sqlite))
+    b.push_ddl("CREATE INDEX IF NOT EXISTS posts_status_updated_idx ON posts(status, updated_at DESC)")
+    b.push_ddl("CREATE INDEX IF NOT EXISTS posts_category_status_idx ON posts(category, status)")
+
+    b.push_ddl(Author.create_table_sql(.Sqlite))
+    b.push_ddl("CREATE INDEX IF NOT EXISTS authors_status_updated_idx ON authors(status, updated_at DESC)")
+
+    b.push_ddl(SiteSettings.create_table_sql(.Sqlite))
+    b.push_ddl(Navigation.create_table_sql(.Sqlite))
+
+    b.push_ddl(loom_orm.RevisionRow.create_table_sql(.Sqlite))
+    b.push_ddl("CREATE INDEX IF NOT EXISTS revisions_lookup_idx ON revisions(collection, record_id, version DESC)")
+
+    b.push_ddl(MediaRow.create_table_sql(.Sqlite))
+    b.push_ddl("CREATE INDEX IF NOT EXISTS media_created_at_idx ON media(created_at DESC)")
+
+    b.push_ddl(ApiKeyRow.create_table_sql(.Sqlite))
+    b.push_ddl("CREATE INDEX IF NOT EXISTS api_keys_hash_idx ON api_keys(key_hash)")
+}
+
+pub fn cms_ddl_sql() -> str {
+    let b = loom_orm.SchemaBuilder.new()
+    append_cms_ddl(mut b)
+    b.render_sql()
+}

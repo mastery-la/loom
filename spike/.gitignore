@@ -1,6 +1,0 @@
-.blood/
-.alchemy/
-dist/worker/*.wasm
-dist/public/assets/*.wasm
-dist/public/assets/blood-dom.min.js
-dist/assets/

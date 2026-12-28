@@ -1,0 +1,331 @@
+/// Loom Wire Protocol v1 — Pure-Blood binary codec (`LOOM` frame) and shared DTOs.
+/// Zero host capabilities (`caps: []`): imported identically by `apps/studio` (browser wasm32)
+/// and `apps/worker` (Cloudflare Worker wasm32).
+namespace loom_wire
+
+pub const WIRE_MAGIC: u32 = 0x4D4F_4F4Cu32 // "LOOM" little-endian
+pub const WIRE_VERSION: u16 = 1u16
+
+@derive(Copy, Eq, Show)
+pub enum WireError {
+    BadMagic
+    BadVersion
+    Truncated
+    InvalidTag
+    BadUtf8
+}
+
+// ── Binary Wire Buffer & Reader ─────────────────────────────────────────────
+
+pub struct Writer {
+    pub buf: std.bytes.Bytes
+}
+
+pub fn Writer.new() -> Writer {
+    let b = std.bytes.Bytes.with_capacity(256u64)
+    b.push_u32_le(WIRE_MAGIC)
+    b.push_u16_le(WIRE_VERSION)
+    Writer { buf: move b }
+}
+
+pub fn Writer.u8(mut w: Writer, v: u8) { w.buf.push_byte(v) }
+pub fn Writer.bool(mut w: Writer, v: bool) { w.buf.push_byte(if v { 1u8 } else { 0u8 }) }
+pub fn Writer.u16(mut w: Writer, v: u16) { w.buf.push_u16_le(v) }
+pub fn Writer.u32(mut w: Writer, v: u32) { w.buf.push_u32_le(v) }
+pub fn Writer.i64(mut w: Writer, v: i64) { w.buf.push_u64_le(v.to_u64()) }
+
+pub fn Writer.str(mut w: Writer, s: str) {
+    w.buf.push_u32_le(s.len().to_u32())
+    w.buf.push_str(s)
+}
+
+pub fn Writer.opt_str(mut w: Writer, o: Option<str>) {
+    match o {
+        .None => w.u8(0u8),
+        .Some(s) => {
+            w.u8(1u8)
+            w.str(s)
+        }
+    }
+}
+
+pub fn Writer.opt_i64(mut w: Writer, o: Option<i64>) {
+    match o {
+        .None => w.u8(0u8),
+        .Some(v) => {
+            w.u8(1u8)
+            w.i64(v)
+        }
+    }
+}
+
+pub fn Writer.str_vec(mut w: Writer, xs: [str]) {
+    w.u32(xs.len().to_u32())
+    for i in 0u64..xs.len() {
+        w.str(xs[i])
+    }
+}
+
+pub fn Writer.finish(move w: Writer) -> Vec<u8> {
+    std.bytes.Bytes.into_vec(move w.buf)
+}
+
+pub struct Reader {
+    pub pos: u64
+}
+
+pub fn Reader.open(data: [u8]) -> Reader fails { WireError } {
+    if data.len() < 6u64 { fail .Truncated }
+    let r = Reader { pos: 0u64 }
+    let magic = r.u32(data)?
+    if magic != WIRE_MAGIC { fail .BadMagic }
+    let ver = r.u16(data)?
+    if ver != WIRE_VERSION { fail .BadVersion }
+    r
+}
+
+pub fn Reader.u8(mut r: Reader, data: [u8]) -> u8 fails { WireError } {
+    if r.pos >= data.len() { fail .Truncated }
+    let v = data[r.pos]
+    r.pos += 1u64
+    v
+}
+
+pub fn Reader.bool(mut r: Reader, data: [u8]) -> bool fails { WireError } {
+    let b = r.u8(data)?
+    if b == 0u8 { false } else if b == 1u8 { true } else { fail .InvalidTag }
+}
+
+pub fn Reader.u16(mut r: Reader, data: [u8]) -> u16 fails { WireError } {
+    if r.pos + 2u64 > data.len() { fail .Truncated }
+    let v: u16 = data[r.pos].to_u16() | (data[r.pos + 1u64].to_u16() << 8u16)
+    r.pos += 2u64
+    v
+}
+
+pub fn Reader.u32(mut r: Reader, data: [u8]) -> u32 fails { WireError } {
+    if r.pos + 4u64 > data.len() { fail .Truncated }
+    let v: u32 = data[r.pos].to_u32()
+        | (data[r.pos + 1u64].to_u32() << 8u32)
+        | (data[r.pos + 2u64].to_u32() << 16u32)
+        | (data[r.pos + 3u64].to_u32() << 24u32)
+    r.pos += 4u64
+    v
+}
+
+pub fn Reader.i64(mut r: Reader, data: [u8]) -> i64 fails { WireError } {
+    let lo = r.u32(data)?.to_u64()
+    let hi = r.u32(data)?.to_u64()
+    (lo | (hi << 32u64)).to_i64()
+}
+
+pub fn Reader.str(mut r: Reader, data: [u8]) -> str fails { WireError } {
+    let n = r.u32(data)?.to_u64()
+    if r.pos + n > data.len() { fail .Truncated }
+    let s = try {
+        std.text.from_utf8_slice(data[r.pos..(r.pos + n)])?
+    } catch {
+        _ => fail WireError.BadUtf8
+    }
+    r.pos += n
+    s
+}
+
+pub fn Reader.opt_str(mut r: Reader, data: [u8]) -> Option<str> fails { WireError } {
+    let tag = r.u8(data)?
+    if tag == 0u8 { .None } else if tag == 1u8 { .Some(r.str(data)?) } else { fail .InvalidTag }
+}
+
+pub fn Reader.opt_i64(mut r: Reader, data: [u8]) -> Option<i64> fails { WireError } {
+    let tag = r.u8(data)?
+    if tag == 0u8 { .None } else if tag == 1u8 { .Some(r.i64(data)?) } else { fail .InvalidTag }
+}
+
+pub fn Reader.str_vec(mut r: Reader, data: [u8]) -> Vec<str> fails { WireError } {
+    let n = r.u32(data)?.to_u64()
+    if n > 10000u64 { fail .Truncated }
+    let out: Vec<str> = Vec.with_capacity<str>(n)
+    for _i in 0u64..n {
+        out.push(r.str(data)?)
+    }
+    out
+}
+
+// ── Shared CMS Domain DTOs ──────────────────────────────────────────────────
+
+@derive(std.Json, Eq, Show)
+pub struct SelectOption {
+    pub label: str
+    pub value: str
+}
+
+@derive(std.Json, Eq, Show)
+pub struct FieldMeta {
+    pub name: str
+    pub kind: str
+    pub label: str
+    pub placeholder: str
+    pub description: str
+    pub required: bool
+    pub default_value: str
+    pub slug_from: str
+    pub relation_collection: str
+    pub rows: i64
+    pub min_val: Option<i64>
+    pub max_val: Option<i64>
+    pub options: Vec<SelectOption>
+}
+
+@derive(std.Json, Eq, Show)
+pub struct CollectionMeta {
+    pub slug: str
+    pub table_name: str
+    pub label: str
+    pub singular_label: str
+    pub description: str
+    pub icon: str
+    pub title_field: str
+    pub slug_field: str
+    pub fields: Vec<FieldMeta>
+}
+
+@derive(std.Json, Eq, Show)
+pub struct GlobalMeta {
+    pub slug: str
+    pub table_name: str
+    pub label: str
+    pub description: str
+    pub icon: str
+    pub fields: Vec<FieldMeta>
+}
+
+@derive(std.Json, Eq, Show)
+pub struct SchemaManifest {
+    pub name: str
+    pub description: str
+    pub collections: Vec<CollectionMeta>
+    pub globals: Vec<GlobalMeta>
+}
+
+@derive(std.Json, Eq, Show)
+pub struct FieldValue {
+    pub name: str
+    pub value: str
+}
+
+pub fn field_get(fields: [FieldValue], name: str) -> Option<str> {
+    for i in 0u64..fields.len() {
+        if fields[i].name == name {
+            return .Some(fields[i].value.clone())
+        }
+    }
+    .None
+}
+
+pub fn field_get_or(fields: [FieldValue], name: str, fallback: str) -> str {
+    field_get(fields, name) ?? fallback.clone()
+}
+
+pub fn field_set(mut fields: Vec<FieldValue>, name: str, value: str) {
+    for i in 0u64..fields.len() {
+        if fields[i].name == name {
+            fields[i].value = value.clone()
+            return
+        }
+    }
+    fields.push(FieldValue { name: name.clone(), value: value.clone() })
+}
+
+@derive(std.Json, Eq, Show)
+pub struct UserDto {
+    pub id: str
+    pub email: str
+    pub name: str
+    pub role: str
+}
+
+@derive(std.Json, Eq, Show)
+pub struct EntryDto {
+    pub id: str
+    pub collection: str
+    pub slug: str
+    pub title: str
+    pub status: str
+    pub fields: Vec<FieldValue>
+    pub published_at: Option<str>
+    pub created_by: Option<str>
+    pub updated_by: Option<str>
+    pub created_at: str
+    pub updated_at: str
+}
+
+@derive(std.Json, Eq, Show)
+pub struct RevisionDto {
+    pub id: str
+    pub collection: str
+    pub record_id: str
+    pub version: i64
+    pub title: str
+    pub slug: str
+    pub status: str
+    pub snapshot_json: str
+    pub created_by: Option<str>
+    pub created_at: str
+}
+
+@derive(std.Json, Eq, Show)
+pub struct GlobalDto {
+    pub slug: str
+    pub fields: Vec<FieldValue>
+    pub updated_by: Option<str>
+    pub updated_at: str
+}
+
+@derive(std.Json, Eq, Show)
+pub struct MediaDto {
+    pub id: str
+    pub r2_key: str
+    pub filename: str
+    pub mime_type: str
+    pub size: i64
+    pub width: Option<i64>
+    pub height: Option<i64>
+    pub alt: str
+    pub folder: str
+    pub url: str
+    pub uploaded_by: Option<str>
+    pub created_at: str
+    pub updated_at: str
+}
+
+@derive(std.Json, Eq, Show)
+pub struct ApiKeyDto {
+    pub id: str
+    pub name: str
+    pub key_prefix: str
+    pub scopes: Vec<str>
+    pub last_used_at: Option<str>
+    pub expires_at: Option<str>
+    pub created_at: str
+    pub revoked_at: Option<str>
+}
+
+@derive(std.Json, Eq, Show)
+pub struct CollectionStat {
+    pub slug: str
+    pub label: str
+    pub total: i64
+    pub published: i64
+    pub draft: i64
+}
+
+@derive(std.Json, Eq, Show)
+pub struct DashboardStats {
+    pub collections: Vec<CollectionStat>
+    pub total_entries: i64
+    pub published_entries: i64
+    pub draft_entries: i64
+    pub media_count: i64
+    pub api_key_count: i64
+    pub recent: Vec<EntryDto>
+}

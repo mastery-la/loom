@@ -1,0 +1,73 @@
+namespace loom_schema
+
+test "Per-type ActiveRecord tables create cleanly and support typed CRUD + filtering" {
+    provide { std.sys.Clock.Fixed, sql.sqlite.Memory } {
+        sql.exec_script(cms_ddl_sql())?
+
+        let now = "2026-12-28T09:00:00Z"
+        let author = Author.build_new(
+            "auth_1",
+            .Some("Clara Vance"),
+            .None,
+            .Some("published"),
+            [
+                loom_wire.FieldValue { name: "role", value: "Editorial Director" },
+                loom_wire.FieldValue { name: "bio", value: "Writes about edge publishing." },
+            ],
+            .Some("u_1"),
+            now,
+        )?
+        assert author.slug == "clara-vance"
+        let _ = Author.insert(author)?
+
+        let post = Post.build_new(
+            "post_1",
+            .Some("Shipping Loom in Blood"),
+            .None,
+            .Some("published"),
+            [
+                loom_wire.FieldValue { name: "excerpt", value: "One Worker, typed D1 tables, zero JS on public pages." },
+                loom_wire.FieldValue { name: "category", value: "engineering" },
+                loom_wire.FieldValue { name: "author_id", value: "auth_1" },
+                loom_wire.FieldValue { name: "reading_time", value: "5" },
+                loom_wire.FieldValue { name: "featured", value: "true" },
+                loom_wire.FieldValue { name: "tags", value: "blood, cloudflare, cms" },
+                loom_wire.FieldValue { name: "body", value: "# Hello Blood\n\nTyped tables all the way down." },
+            ],
+            .Some("u_1"),
+            now,
+        )?
+        let _ = Post.insert(post)?
+
+        let by_slug = Post.find_by_slug("shipping-loom-in-blood", false)?
+        assert by_slug is .Some(found) && found.reading_time == 5i64 && found.featured
+
+        let listed = Post.list_filtered(.Some("published"), .Some("Blood"), 20i64, 0i64)?
+        assert listed.len() == 1u64
+        assert listed[0].slug == "shipping-loom-in-blood"
+
+        let manifest = schema_manifest()
+        assert manifest.collections.len() == 3u64
+        assert manifest.globals.len() == 2u64
+    }
+}
+
+test "Validation rejects missing required fields and out-of-range reading time" {
+    let bad = try Post.build_new("p2", .Some(""), .None, .None, [], .None, "2026-12-28T00:00:00Z")
+    assert bad is .Err(.Validation { field: "title", .. })
+
+    let bad_rt = try Post.build_new(
+        "p3",
+        .Some("Valid"),
+        .None,
+        .Some("draft"),
+        [
+            loom_wire.FieldValue { name: "excerpt", value: "Short" },
+            loom_wire.FieldValue { name: "body", value: "Body" },
+            loom_wire.FieldValue { name: "reading_time", value: "999" },
+        ],
+        .None,
+        "2026-12-28T00:00:00Z",
+    )
+    assert bad_rt is .Err(.Validation { field: "reading_time", .. })
+}

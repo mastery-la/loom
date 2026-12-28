@@ -1,0 +1,228 @@
+/// Minimal ActiveRecord helpers, validation primitives, revision log table, and DDL builder
+/// built directly on top of Blood's `@derive(sql.Table)` and `sql.Db`.
+namespace loom_orm
+
+@derive(Eq, Show)
+pub enum OrmError {
+    Validation { field: str, message: str }
+    NotFound { table: str, id: str }
+    Conflict { message: str }
+    Sql(sql.Error)
+}
+
+pub fn map_sql_err(e: sql.Error, conflict_msg: str) -> OrmError {
+    match e {
+        .UniqueViolation => OrmError.Conflict { message: conflict_msg.clone() },
+        other => OrmError.Sql(other),
+    }
+}
+
+// ── ActiveRecord Validation & Slug Primitives ───────────────────────────────
+
+pub fn slugify(raw: str) -> str {
+    let out = std.bytes.Bytes.with_capacity(raw.len())
+    let prev_dash = true
+    for i in 0u64..raw.len() {
+        let b = raw.byte(i)
+        let lower: u8 = if b >= 'A' && b <= 'Z' { b + 32u8 } else { b }
+        let is_alnum = (lower >= 'a' && lower <= 'z') || (lower >= '0' && lower <= '9')
+        if is_alnum {
+            out.push_byte(lower)
+            prev_dash = false
+        } else if !prev_dash {
+            out.push_byte('-')
+            prev_dash = true
+        }
+    }
+    let s = std.text.from_utf8_lossy(out.view_of())
+    let end = s.len()
+    while end > 0u64 && s.byte(end - 1u64) == '-' {
+        end -= 1u64
+    }
+    if end == 0u64 {
+        "untitled"
+    } else {
+        s[0u64..end].clone()
+    }
+}
+
+pub fn validate_required(field: str, val: str, label: str) fails { OrmError } {
+    if val.trim().is_empty() {
+        fail OrmError.Validation { field: field.clone(), message: "$label is required." }
+    }
+}
+
+pub fn validate_status(raw: str) -> str fails { OrmError } {
+    let s = raw.trim()
+    if s.is_empty() { return "draft" }
+    if s == "draft" || s == "published" || s == "archived" { return s }
+    fail OrmError.Validation {
+        field: "status"
+        message: "Status must be 'draft', 'published', or 'archived'."
+    }
+}
+
+pub fn validate_range(field: str, val: i64, min: i64, max: i64, label: str) fails { OrmError } {
+    if val < min || val > max {
+        fail OrmError.Validation {
+            field: field.clone()
+            message: "$label must be between $min and $max."
+        }
+    }
+}
+
+pub fn parse_bool_str(raw: str, default_val: bool) -> bool {
+    let s = raw.trim()
+    if s.is_empty() { return default_val }
+    s == "true" || s == "1" || s == "yes" || s == "on"
+}
+
+pub fn parse_i64_str(raw: str, default_val: i64) -> i64 {
+    let s = raw.trim()
+    if s.is_empty() { return default_val }
+    std.num.parse_i64(s) ?? default_val
+}
+
+pub fn opt_nonempty(raw: str) -> Option<str> {
+    let t = raw.trim()
+    if t.is_empty() { .None } else { .Some(t) }
+}
+
+pub fn opt_str_or(o: Option<str>) -> str {
+    match o {
+        .Some(s) => s.clone(),
+        .None => "",
+    }
+}
+
+// ── Cross-Model Revision History Table ──────────────────────────────────────
+
+@derive(sql.Table, std.Json, Eq, Show)
+@sql.Table(name: "revisions")
+pub struct RevisionRow {
+    @sql.Table(pk: true) pub id: str
+    pub collection: str
+    pub record_id: str
+    pub version: i64
+    pub title: str
+    pub slug: str
+    pub status: str
+    pub snapshot_json: str
+    pub created_by: Option<str>
+    pub created_at: str
+}
+
+pub fn RevisionRow.to_dto(r: RevisionRow) -> loom_wire.RevisionDto {
+    loom_wire.RevisionDto {
+        id: r.id.clone()
+        collection: r.collection.clone()
+        record_id: r.record_id.clone()
+        version: r.version
+        title: r.title.clone()
+        slug: r.slug.clone()
+        status: r.status.clone()
+        snapshot_json: r.snapshot_json.clone()
+        created_by: r.created_by.clone()
+        created_at: r.created_at.clone()
+    }
+}
+
+pub fn next_revision_version(collection: str, record_id: str) -> i64 needs { sql.Db } fails { OrmError } {
+    let max_v: Option<i64> = try {
+        sql"SELECT MAX(version) FROM revisions WHERE collection = $collection AND record_id = $record_id".scalar_opt<i64>()?
+    } catch {
+        e => fail OrmError.Sql(e)
+    }
+    (max_v ?? 0i64) + 1i64
+}
+
+pub fn record_revision(
+    id: str,
+    collection: str,
+    record_id: str,
+    title: str,
+    slug: str,
+    status: str,
+    snapshot_json: str,
+    actor_id: Option<str>,
+    now: str,
+) -> RevisionRow needs { sql.Db } fails { OrmError } {
+    let version = next_revision_version(collection, record_id)?
+    let row = RevisionRow {
+        id: id.clone()
+        collection: collection.clone()
+        record_id: record_id.clone()
+        version
+        title: title.clone()
+        slug: slug.clone()
+        status: status.clone()
+        snapshot_json: snapshot_json.clone()
+        created_by: actor_id.clone()
+        created_at: now.clone()
+    }
+    try {
+        let _ = RevisionRow.insert(row)?
+    } catch {
+        e => fail OrmError.Sql(e)
+    }
+    row
+}
+
+pub fn list_revisions(collection: str, record_id: str) -> Vec<RevisionRow> needs { sql.Db } fails { OrmError } {
+    try {
+        sql"SELECT ${RevisionRow.cols()} FROM ${RevisionRow.table()} WHERE collection = $collection AND record_id = $record_id ORDER BY version DESC LIMIT 50".query_as<RevisionRow>()?
+    } catch {
+        e => fail OrmError.Sql(e)
+    }
+}
+
+pub fn find_revision(collection: str, record_id: str, revision_id: str) -> RevisionRow needs { sql.Db } fails { OrmError } {
+    let row = try {
+        sql"SELECT ${RevisionRow.cols()} FROM ${RevisionRow.table()} WHERE id = $revision_id AND collection = $collection AND record_id = $record_id".query_opt<RevisionRow>()?
+    } catch {
+        e => fail OrmError.Sql(e)
+    }
+    let .Some(r) = row else {
+        fail OrmError.NotFound { table: "revisions", id: revision_id.clone() }
+    }
+    r
+}
+
+pub fn delete_revisions_for(collection: str, record_id: str) needs { sql.Db } fails { OrmError } {
+    try {
+        let _ = sql"DELETE FROM revisions WHERE collection = $collection AND record_id = $record_id".exec()?
+    } catch {
+        e => fail OrmError.Sql(e)
+    }
+}
+
+// ── DDL Migration Script Builder ────────────────────────────────────────────
+
+pub struct SchemaBuilder {
+    pub statements: Vec<str>
+}
+
+pub fn SchemaBuilder.new() -> SchemaBuilder {
+    SchemaBuilder { statements: [] }
+}
+
+pub fn SchemaBuilder.push_ddl(mut b: SchemaBuilder, ddl: str) {
+    let trimmed = ddl.trim()
+    if !trimmed.is_empty() {
+        b.statements.push(trimmed)
+    }
+}
+
+pub fn SchemaBuilder.render_sql(b: SchemaBuilder) -> str {
+    let out = std.bytes.Bytes.with_capacity(2048u64)
+    out.push_str("-- Auto-generated by Loom Blood ActiveRecord ORM (SQLite / Cloudflare D1)\n\n")
+    for i in 0u64..b.statements.len() {
+        let stmt = b.statements[i]
+        out.push_str(stmt)
+        if !stmt.ends_with(";") {
+            out.push_byte(';')
+        }
+        out.push_str("\n\n")
+    }
+    std.text.from_utf8_lossy(out.view_of())
+}

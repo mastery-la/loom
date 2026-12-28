@@ -1,0 +1,15 @@
+/// Minimal ActiveRecord-style D1/SQLite framework built on Blood's `pkg/sql`.
+/// Extractable library: `caps: [.Clock]`, tested natively against `sql.sqlite.Memory`.
+Package {
+    name: "loom_orm"
+    src: "."
+    deps: [
+        Dep { name: "sql", source: .Blood, caps: [.Clock] }
+        Dep { name: "loom_wire", caps: [] }
+    ]
+    test_deps: [
+        Dep { name: "sql.sqlite", source: .Blood, caps: [.Clock, .Fs, .Random, .Stdio, .Scheduler] }
+    ]
+    caps: [.Clock]
+    test_caps: [.Clock, .Fs, .Random, .Stdio, .Scheduler]
+}

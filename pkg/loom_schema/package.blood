@@ -1,0 +1,16 @@
+/// Loom Content Schema — Per-type `@derive(sql.Table)` ActiveRecord models,
+/// dynamic Studio field metadata (`SchemaManifest`), and D1 DDL emission.
+Package {
+    name: "loom_schema"
+    src: "."
+    deps: [
+        Dep { name: "sql", source: .Blood, caps: [.Clock] }
+        Dep { name: "loom_wire", caps: [] }
+        Dep { name: "loom_orm", caps: [.Clock] }
+    ]
+    test_deps: [
+        Dep { name: "sql.sqlite", source: .Blood, caps: [.Clock, .Fs, .Random, .Stdio, .Scheduler] }
+    ]
+    caps: [.Clock]
+    test_caps: [.Clock, .Fs, .Random, .Stdio, .Scheduler]
+}
