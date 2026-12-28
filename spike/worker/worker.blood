@@ -1,0 +1,266 @@
+/// Spike #0 full vertical slice:
+/// - Per-request JSPI `extern service CfHost` bridging Cloudflare D1 into Blood's `sql.Db`
+/// - Real `@derive(sql.Table)` CRUD (`create_table_sql`, `insert`, `find`, `sql"..."`) on live D1
+/// - Pure `pkg/md` GFM rendering + Tier 0 SSR HTML + Tier 2 `blood-web` counter island
+namespace spike_worker
+
+extern service CfHost {
+    /// Executes a binary-framed D1 operation (suspends via WebAssembly.Suspending in JS).
+    /// Returns >= 0 byte length of the staged response buffer, or < 0 mapped sql.Error code.
+    fn d1_call(req: [u8]) -> i32 = "cf_d1_call"
+    /// Copies the staged D1 response bytes into `out` (exact length returned by `d1_call`).
+    fn d1_take(mut out: [u8]) -> i32 = "cf_d1_take"
+}
+
+@derive(sql.Table, std.Json, Eq, Show)
+@sql.Table(name: "spike_notes")
+pub struct SpikeNote {
+    @sql.Table(pk: true) pub id: i64
+    @sql.Table(unique: true) pub slug: str
+    pub title: str
+    pub body_md: str
+}
+
+// ── Minimal binary framing for CfHost <-> D1Db ──────────────────────────────
+
+priv fn push_str_lp(mut b: std.bytes.Bytes, s: str) {
+    b.push_u32_le(s.len().to_u32())
+    b.push_str(s)
+}
+
+priv fn push_val(mut b: std.bytes.Bytes, v: sql.Val) fails { sql.Error } {
+    match v {
+        .Null => b.push_byte(0u8),
+        .Bool(x) => {
+            b.push_byte(1u8)
+            b.push_u64_le(if x { 1u64 } else { 0u64 })
+        }
+        .Int(n) => {
+            b.push_byte(1u8)
+            b.push_u64_le(n.to_u64())
+        }
+        .Real(f) => {
+            b.push_byte(2u8)
+            b.push_u64_le(std.f64.to_bits(f))
+        }
+        .Text(s) => {
+            b.push_byte(3u8)
+            push_str_lp(mut b, s)
+        }
+        .Bytes(bs) => {
+            b.push_byte(4u8)
+            b.push_u32_le(bs.len().to_u32())
+            b.push_bytes(bs.view_of())
+        }
+        .Ext { .. } => fail sql.Error.Usage,
+    }
+}
+
+priv fn read_u32_le(bs: [u8], mut pos: u64) -> u32 fails { sql.Error } {
+    if pos + 4u64 > bs.len() { fail sql.Error.Decode }
+    let v: u32 = bs[pos].to_u32()
+        | (bs[pos + 1u64].to_u32() << 8u32)
+        | (bs[pos + 2u64].to_u32() << 16u32)
+        | (bs[pos + 3u64].to_u32() << 24u32)
+    pos += 4u64
+    v
+}
+
+priv fn read_u64_le(bs: [u8], mut pos: u64) -> u64 fails { sql.Error } {
+    let lo = read_u32_le(bs, mut pos)?.to_u64()
+    let hi = read_u32_le(bs, mut pos)?.to_u64()
+    lo | (hi << 32u64)
+}
+
+priv fn read_str_lp(bs: [u8], mut pos: u64) -> str fails { sql.Error } {
+    let n = read_u32_le(bs, mut pos)?.to_u64()
+    if pos + n > bs.len() { fail sql.Error.Decode }
+    let s = std.text.from_utf8_lossy(bs[pos..(pos + n)])
+    pos += n
+    s
+}
+
+priv fn map_host_err(code: i32) -> sql.Error {
+    if code == -2i32 { return sql.Error.UniqueViolation }
+    if code == -3i32 { return sql.Error.ForeignKeyViolation }
+    if code == -4i32 { return sql.Error.Constraint }
+    if code == -5i32 { return sql.Error.Syntax { at: 0u64 } }
+    if code == -6i32 { return sql.Error.Connection }
+    sql.Error.Internal
+}
+
+priv fn d1_roundtrip(req: [u8]) -> Vec<u8> needs { CfHost } fails { sql.Error } {
+    let n = CfHost.d1_call(req)
+    if n < 0i32 { fail map_host_err(n) }
+    let len = n.to_u64()
+    let out: Vec<u8> = Vec.filled<u8>(len, 0u8)
+    if len > 0u64 {
+        let got = CfHost.d1_take(mut out.items.slice_mut(0u64, len))
+        if got < 0i32 { fail sql.Error.Internal }
+    }
+    move out
+}
+
+priv fn decode_rows(bs: [u8]) -> sql.Rows fails { sql.Error } {
+    let pos: u64 = 0u64
+    let col_count = read_u32_le(bs, mut pos)?.to_u64()
+    let columns: Vec<str> = Vec.with_capacity<str>(col_count)
+    for _i in 0u64..col_count {
+        columns.push(read_str_lp(bs, mut pos)?)
+    }
+    let row_count = read_u32_le(bs, mut pos)?.to_u64()
+    let items: Vec<sql.Record> = Vec.with_capacity<sql.Record>(row_count)
+    for _r in 0u64..row_count {
+        let vals: Vec<sql.Val> = Vec.with_capacity<sql.Val>(col_count)
+        for _c in 0u64..col_count {
+            if pos >= bs.len() { fail sql.Error.Decode }
+            let tag = bs[pos]
+            pos += 1u64
+            if tag == 0u8 {
+                vals.push(sql.Val.Null)
+            } else if tag == 1u8 {
+                let raw = read_u64_le(bs, mut pos)?
+                vals.push(sql.Val.Int(raw.to_i64()))
+            } else if tag == 2u8 {
+                let raw = read_u64_le(bs, mut pos)?
+                vals.push(sql.Val.Real(std.f64.from_bits(raw)))
+            } else if tag == 3u8 {
+                vals.push(sql.Val.Text(read_str_lp(bs, mut pos)?))
+            } else if tag == 4u8 {
+                let blen = read_u32_le(bs, mut pos)?.to_u64()
+                if pos + blen > bs.len() { fail sql.Error.Decode }
+                let bytes = bs[pos..(pos + blen)].to_vec()
+                pos += blen
+                vals.push(sql.Val.Bytes(move bytes))
+            } else {
+                fail sql.Error.Decode
+            }
+        }
+        items.push(sql.Record { vals: move vals })
+    }
+    sql.Rows { columns: move columns, items: move items }
+}
+
+priv layer D1Db: sql.Db needs { CfHost } {
+    fn dialect() -> sql.Dialect { sql.Dialect.Sqlite }
+
+    fn run(_tx: sql.TxScope, kind: sql.BatchKind, s: str, params: [sql.Val], _stmt_id: u64) -> sql.BatchOut fails { sql.Error } {
+        let b = std.bytes.Bytes.new()
+        let k: u8 = match kind {
+            .Exec => 0u8,
+            .Query => 1u8,
+            .Returning => 1u8,
+        }
+        b.push_byte(k)
+        push_str_lp(mut b, s)
+        b.push_u32_le(params.len().to_u32())
+        for i in 0u64..params.len() {
+            push_val(mut b, params[i])?
+        }
+        let resp = d1_roundtrip(b.view_of())?
+        match kind {
+            .Exec => {
+                let pos: u64 = 0u64
+                let changes = read_u64_le(resp.view_of(), mut pos)?.to_i64()
+                sql.BatchOut.Exec { changes }
+            }
+            .Query | .Returning => {
+                let rows = decode_rows(resp.view_of())?
+                sql.BatchOut.Rows { rows: move rows }
+            }
+        }
+    }
+
+    fn exec_script(s: str) fails { sql.Error } {
+        let b = std.bytes.Bytes.new()
+        b.push_byte(2u8)
+        push_str_lp(mut b, s)
+        let _ = d1_roundtrip(b.view_of())?
+    }
+
+    fn begin(_mode: sql.TxMode) -> u64 fails { sql.Error } { fail sql.Error.Usage }
+    fn commit(_tx_id: u64) fails { sql.Error } { fail sql.Error.Usage }
+    fn rollback(_tx_id: u64) fails { sql.Error } { fail sql.Error.Usage }
+}
+
+// ── Straight-line idiomatic ActiveRecord / CMS domain logic ─────────────────
+
+priv fn ensure_seed_note() -> SpikeNote needs { sql.Db } fails { sql.Error } {
+    sql.exec_script(SpikeNote.create_table_sql(.Sqlite))?
+    let existing = SpikeNote.find(1i64)?
+    if existing is .Some(note) {
+        return move note
+    }
+    let created = SpikeNote {
+        id: 1i64
+        slug: "hello-blood"
+        title: "Hello from ActiveRecord on Blood + D1"
+        body_md: "## Full-Stack Blood on Cloudflare\n\nThis row was created via `@derive(sql.Table)` (`SpikeNote.insert`), queried back via `sql\"SELECT ...\"`, rendered with `pkg/md`, and served alongside a Tier 2 WASM island from **one** Cloudflare Worker."
+    }
+    let _ = SpikeNote.insert(created)?
+    let slug = "hello-blood"
+    sql"SELECT ${SpikeNote.cols()} FROM ${SpikeNote.table()} WHERE ${SpikeNote.c().slug} = $slug".query_one<SpikeNote>()?
+}
+
+priv fn render_home_html(note: SpikeNote) -> str {
+    let prose = md.to_html_with(note.body_md, md.Options.gfm())
+    let v = web.View.new<web.NoMsg>()
+    v.div { v =>
+        v.class("spike-page")
+        v.h1 { v => v.text(note.title) }
+        v.p { v => v.text("Row id=${note.id} · slug=${note.slug}") }
+        v.div { v =>
+            v.class("prose")
+            v.raw_html(web.SafeHtml.raw_trusted(prose.clone()))
+        }
+        v.island_client_only<web.NoMsg>(web.IslandSpec {
+            name: "counter"
+            src: "/assets/counter.wasm"
+            trigger: .Load
+            state: "7"
+            entry: ""
+        }) { fb =>
+            fb.span { fb => fb.text("Loading counter...") }
+        }
+    }
+    let head = web.Head.new(note.title)
+    let doc = web.Document.from_view(move head, v)
+    doc.runtime_src = "/assets/blood-dom.min.js"
+    doc.render()
+}
+
+priv fn write_str_out(s: str, mut out: [u8]) -> u32 {
+    let n = s.len()
+    if out.len() >= n {
+        let _ = std.slice.copy_bytes(mut out, s)
+    }
+    n.to_u32()
+}
+
+@export("bw_handle")
+pub fn bw_handle(path_bytes: [u8], mut out: [u8]) -> u32 needs { CfHost } {
+    let path = std.text.from_utf8_lossy(path_bytes)
+    let body = provide { D1Db } {
+        try {
+            let note = ensure_seed_note()?
+            if path == "/health" {
+                std.json.encode(note)
+            } else {
+                render_home_html(note)
+            }
+        } catch {
+            e => "sql_error:$e"
+        }
+    }
+    write_str_out(body, mut out)
+}
+
+@export("bw_root")
+pub fn root(flag: u32) -> u32 needs { CfHost } {
+    if flag == 0x4257_4f50u32 {
+        let p: [u8; 1] = ['/']
+        let scratch: [u8; 64] = [0u8; 64]
+        let _ = bw_handle(p, mut scratch)
+    }
+    0x4257_4f50u32
+}
