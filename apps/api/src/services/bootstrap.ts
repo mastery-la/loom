@@ -75,8 +75,8 @@ Loom was designed to be forked. Your content schema lives in \`packages/schema/s
             collection: "posts",
             status: "published",
             data: {
-              title: "Weaving a calmer CMS on Cloudflare Workers",
-              slug: "weaving-a-calmer-cms-on-cloudflare-workers",
+              title: "Building a calmer CMS on Cloudflare Workers",
+              slug: "building-a-calmer-cms-on-cloudflare-workers",
               excerpt:
                 "Why we paired code-first TypeScript schemas, Effect-TS services, and Cloudflare's native storage primitives into a single forkable monorepo.",
               category: "craft",
@@ -149,20 +149,19 @@ When your frontend renders an image via \`loom.media.url(asset, { width: 1200, f
         if ((globalCount[0]?.value ?? 0) === 0) {
           yield* content
             .upsertGlobal("site-settings", {
-              siteName: "Loom Editorial",
-              tagline: "Thoughtfully woven content on the Cloudflare edge.",
+              siteName: "Loom",
+              tagline: "Notes, essays, and pages published from your own Cloudflare stack.",
               description:
-                "A fast, self-hosted website powered by Loom CMS — fork this repo to launch your own site and studio in minutes.",
-              footerNote: "Woven with Loom CMS · Cloudflare Workers, D1, R2 & Images.",
+                "A minimal publication powered by Loom CMS. Fork the repository and make it yours.",
+              footerNote: "Published with Loom.",
               contactEmail: "hello@example.com",
             })
             .pipe(Effect.ignore);
 
           yield* content
             .upsertGlobal("navigation", {
-              announcementText:
-                "Forkable Cloudflare CMS monorepo template · Powered by Alchemy & Effect-TS",
-              primaryCtaLabel: "Read the Journal",
+              announcementText: "",
+              primaryCtaLabel: "Journal",
               primaryCtaHref: "/journal",
               links: {
                 header: [

@@ -3,123 +3,133 @@
 @import "@ui-sdk/core/web.css" layer(components);
 
 @theme {
-  --color-linen-50: #fcfbf8;
-  --color-linen-100: #f7f4ed;
-  --color-linen-200: #eee8dc;
-  --color-linen-300: #dfd6c5;
-  --color-linen-400: #c5b9a3;
-  --color-ink-950: #161513;
-  --color-ink-900: #1f1d1a;
-  --color-ink-700: #46423b;
-  --color-ink-500: #706a60;
-  --color-ink-400: #938c80;
-  --color-indigo-700: #21375f;
-  --color-indigo-600: #2b4778;
-  --color-indigo-500: #395c99;
-  --color-indigo-100: #e8eef7;
-  --color-indigo-50: #f3f6fb;
-  --color-terracotta-600: #b84d32;
-  --color-terracotta-500: #ce5c3f;
-  --color-terracotta-100: #faece7;
-  --color-sage-700: #225e46;
-  --color-sage-600: #2b7558;
-  --color-sage-100: #e7f4ee;
-  --color-ochre-700: #8f5c11;
-  --color-ochre-100: #fbf2df;
+  /* Apple-inspired neutral surface scale */
+  --color-canvas: #f5f5f7;
+  --color-surface: #ffffff;
+  --color-surface-subtle: #fbfbfd;
+  --color-fill-subtle: #f2f2f7;
+  --color-fill-muted: #e8e8ed;
+  --color-hairline: #e5e5ea;
+  --color-hairline-strong: #d2d2d7;
 
-  --font-serif: "Newsreader", "Iowan Old Style", "Georgia", serif;
-  --font-sans: "Plus Jakarta Sans", "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  /* Apple semantic label hierarchy */
+  --color-label-primary: #1d1d1f;
+  --color-label-secondary: #6e6e73;
+  --color-label-tertiary: #86868b;
+
+  /* Apple system accents */
+  --color-accent: #0071e3;
+  --color-accent-hover: #0077ed;
+  --color-accent-active: #0066cc;
+  --color-accent-soft: #e8f2fc;
+
+  /* Apple semantic status colors */
+  --color-system-green: #248a3d;
+  --color-system-green-dot: #34c759;
+  --color-system-green-soft: #eaf8ee;
+  --color-system-amber: #b25000;
+  --color-system-amber-dot: #ff9500;
+  --color-system-amber-soft: #fff4e5;
+  --color-system-red: #d70015;
+  --color-system-red-solid: #ff3b30;
+  --color-system-red-soft: #ffeceb;
+
+  /* Typography */
+  --font-sans:
+    -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Inter", system-ui,
+    sans-serif;
+  --font-display:
+    -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", system-ui,
+    sans-serif;
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 :root {
   color-scheme: light;
-  --loom-bg: #f7f4ed;
+  --loom-bg: #f5f5f7;
   --loom-surface: #ffffff;
-  --loom-surface-subtle: #fcfbf8;
-  --loom-border: #e5ded0;
-  --loom-border-strong: #d4cab7;
-  --loom-ink: #1a1917;
-  --loom-ink-muted: #6c665c;
-  --loom-accent: #2b4778;
-  --loom-accent-soft: #e8eef7;
+  --loom-surface-translucent: rgba(255, 255, 255, 0.84);
+  --loom-border: rgba(0, 0, 0, 0.08);
+  --loom-border-strong: rgba(0, 0, 0, 0.14);
+  --loom-label: #1d1d1f;
+  --loom-label-secondary: #6e6e73;
+  --loom-accent: #0071e3;
 }
 
 body {
   background-color: var(--loom-bg);
-  color: var(--loom-ink);
+  color: var(--loom-label);
   font-family: var(--font-sans);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
 ::selection {
-  background: rgba(43, 71, 120, 0.16);
-  color: #161513;
+  background: rgba(0, 113, 227, 0.16);
+  color: #1d1d1f;
 }
 
 @keyframes loom-shimmer {
   0%,
   100% {
-    opacity: 0.55;
+    opacity: 0.48;
   }
   50% {
-    opacity: 1;
+    opacity: 0.92;
   }
 }
 
 .loom-shimmer {
-  animation: loom-shimmer 1.6s ease-in-out infinite;
+  animation: loom-shimmer 1.5s ease-in-out infinite;
 }
 
-/* Command Palette item styling */
+/* ============================================================================
+   UI SDK Slot Styling (Apple-inspired Precision Controls)
+   ============================================================================ */
+
+/* Command Palette (Spotlight) */
 [data-slot="command-item"] {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  border-radius: 0.65rem;
-  padding: 0.55rem 0.7rem;
+  border-radius: 0.5rem;
+  padding: 0.5rem 0.65rem;
   font-size: 0.875rem;
-  color: var(--loom-ink);
+  color: var(--loom-label);
   cursor: pointer;
   user-select: none;
   outline: none;
   transition:
-    background-color 120ms ease,
-    color 120ms ease;
+    background-color 90ms ease,
+    color 90ms ease;
 
   &[data-highlighted] {
-    background: var(--color-indigo-50);
-    color: var(--color-indigo-700);
+    background: var(--loom-accent);
+    color: #ffffff;
+  }
+
+  &[data-highlighted] [data-slot="command-item-icon"],
+  &[data-highlighted] span {
+    color: inherit;
   }
 
   &[data-disabled] {
-    opacity: 0.45;
+    opacity: 0.4;
     cursor: not-allowed;
   }
 }
 
-/* Subtle woven linen texture for hero / auth backdrops */
-.loom-weave-bg {
-  background-color: #f7f4ed;
-  background-image:
-    linear-gradient(to right, rgba(43, 71, 120, 0.04) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(43, 71, 120, 0.04) 1px, transparent 1px);
-  background-size: 28px 28px;
-}
-
-/* ============================================================================
-   UI SDK Slot Styling (Loom Design Language)
-   ============================================================================ */
-
+/* Dialogs & Sheets */
 [data-slot="dialog-backdrop"],
 [data-slot="alert-dialog-backdrop"] {
   position: fixed;
   inset: 0;
   z-index: 40;
-  background: rgba(22, 21, 19, 0.42);
-  backdrop-filter: blur(4px);
+  background: rgba(0, 0, 0, 0.24);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
   transition: opacity 180ms ease;
 
   &:is([data-starting-style], [data-ending-style]) {
@@ -133,41 +143,46 @@ body {
   top: 50%;
   left: 50%;
   z-index: 50;
-  width: min(92vw, 34rem);
+  width: min(92vw, 32rem);
   max-height: 86vh;
   overflow-y: auto;
   translate: -50% -50%;
-  border-radius: 1rem;
-  border: 1px solid var(--loom-border);
-  background: var(--loom-surface);
+  border-radius: 1.125rem;
+  border: 0.5px solid rgba(0, 0, 0, 0.1);
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(24px);
+  -webkit-backdrop-filter: blur(24px);
   padding: 1.5rem;
   box-shadow:
-    0 24px 64px -16px rgba(22, 21, 19, 0.22),
-    0 4px 16px -4px rgba(22, 21, 19, 0.08);
+    0 24px 64px -12px rgba(0, 0, 0, 0.22),
+    0 4px 16px -4px rgba(0, 0, 0, 0.08);
   transition:
-    opacity 180ms ease,
+    opacity 180ms cubic-bezier(0.22, 1, 0.36, 1),
     scale 200ms cubic-bezier(0.22, 1, 0.36, 1);
 
   &:is([data-starting-style], [data-ending-style]) {
     opacity: 0;
-    scale: 0.96;
+    scale: 0.965;
   }
 }
 
+/* Select & Menu Popovers */
 [data-slot="select-content"],
 [data-slot="menu-content"] {
   z-index: 60;
   min-width: 12rem;
   border-radius: 0.75rem;
-  border: 1px solid var(--loom-border);
-  background: var(--loom-surface);
-  padding: 0.35rem;
+  border: 0.5px solid rgba(0, 0, 0, 0.1);
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  padding: 0.3rem;
   box-shadow:
-    0 18px 40px -12px rgba(22, 21, 19, 0.16),
-    0 2px 8px -2px rgba(22, 21, 19, 0.06);
+    0 16px 36px -8px rgba(0, 0, 0, 0.16),
+    0 2px 6px -1px rgba(0, 0, 0, 0.06);
   transition:
-    opacity 140ms ease,
-    scale 160ms cubic-bezier(0.22, 1, 0.36, 1);
+    opacity 130ms ease,
+    scale 150ms cubic-bezier(0.22, 1, 0.36, 1);
 
   &:is([data-starting-style], [data-ending-style]) {
     opacity: 0;
@@ -181,83 +196,86 @@ body {
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
-  border-radius: 0.5rem;
-  padding: 0.5rem 0.65rem;
+  border-radius: 0.45rem;
+  padding: 0.45rem 0.65rem;
   font-size: 0.875rem;
-  color: var(--loom-ink);
+  color: var(--loom-label);
   cursor: pointer;
   user-select: none;
   outline: none;
 
   &[data-highlighted] {
-    background: var(--color-linen-100);
+    background: var(--loom-accent);
+    color: #ffffff;
+  }
+
+  &[data-highlighted] svg {
+    color: #ffffff;
   }
 
   &[data-selected] {
     font-weight: 500;
-    color: var(--color-indigo-700);
   }
 
   &[data-disabled] {
-    opacity: 0.45;
+    opacity: 0.4;
     cursor: not-allowed;
   }
 }
 
-/* Switch */
+/* Switch (iOS / macOS tactile toggle) */
 [data-slot="switch"] {
   position: relative;
   display: inline-flex;
   align-items: center;
-  width: 2.5rem;
-  height: 1.45rem;
+  width: 2.65rem;
+  height: 1.55rem;
   padding: 2px;
   border-radius: 9999px;
-  border: 1px solid var(--loom-border-strong);
-  background: var(--color-linen-200);
+  border: none;
+  background: rgba(120, 120, 128, 0.24);
   cursor: pointer;
-  transition:
-    background-color 180ms ease,
-    border-color 180ms ease;
+  transition: background-color 180ms cubic-bezier(0.22, 1, 0.36, 1);
 
   &[data-checked] {
-    background: var(--color-indigo-600);
-    border-color: var(--color-indigo-600);
+    background: var(--color-system-green-dot);
   }
 
   &:focus-visible {
-    outline: 2px solid var(--color-indigo-500);
+    outline: 2px solid var(--loom-accent);
     outline-offset: 2px;
   }
 }
 
 [data-slot="switch-thumb"] {
   display: block;
-  width: 1.1rem;
-  height: 1.1rem;
+  width: 1.3rem;
+  height: 1.3rem;
   border-radius: 9999px;
   background: #ffffff;
-  box-shadow: 0 1px 3px rgba(22, 21, 19, 0.2);
+  box-shadow:
+    0 2px 4px rgba(0, 0, 0, 0.16),
+    0 0 1px rgba(0, 0, 0, 0.08);
   transform: translateX(0);
-  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
 
   &[data-checked] {
-    transform: translateX(1.05rem);
+    transform: translateX(1.1rem);
   }
 }
 
-/* OTP Input */
+/* OTP Input (Apple 2FA style) */
 [data-slot="otp-input"] {
   display: inline-flex;
   align-items: center;
-  gap: 0.625rem;
+  gap: 0.55rem;
   position: relative;
 }
 
 [data-slot="otp-input-group"] {
   display: inline-flex;
   align-items: center;
-  gap: 0.45rem;
+  gap: 0.4rem;
 }
 
 [data-slot="otp-input-slot"] {
@@ -265,36 +283,38 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 2.85rem;
-  height: 3.35rem;
+  width: 2.75rem;
+  height: 3.25rem;
   border-radius: 0.75rem;
-  border: 1.5px solid var(--loom-border-strong);
-  background: var(--loom-surface);
-  font-family: var(--font-mono);
-  font-size: 1.25rem;
+  border: 1px solid rgba(0, 0, 0, 0.14);
+  background: #ffffff;
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  font-size: 1.35rem;
   font-weight: 600;
-  color: var(--loom-ink);
+  color: var(--loom-label);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
   transition:
-    border-color 150ms ease,
-    box-shadow 150ms ease,
-    background-color 150ms ease;
+    border-color 140ms ease,
+    box-shadow 140ms ease,
+    background-color 140ms ease;
 
   &[data-filled] {
-    background: var(--color-linen-50);
-    border-color: var(--color-indigo-500);
+    background: #fbfbfd;
+    border-color: rgba(0, 0, 0, 0.22);
   }
 
   &[data-active] {
-    border-color: var(--color-indigo-600);
-    box-shadow: 0 0 0 3px rgba(43, 71, 120, 0.16);
+    border-color: var(--loom-accent);
+    box-shadow: 0 0 0 3.5px rgba(0, 113, 227, 0.18);
   }
 
   &[data-fake-caret]::after {
     content: "";
     position: absolute;
-    width: 2px;
+    width: 1.5px;
     height: 1.35rem;
-    background: var(--color-indigo-600);
+    background: var(--loom-accent);
     border-radius: 1px;
     animation: loom-caret-blink 1s steps(1) infinite;
   }
@@ -311,30 +331,30 @@ body {
   }
 }
 
-/* Tabs */
+/* Tabs (macOS Segmented Control) */
 [data-slot="tabs-list"] {
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 0.25rem;
-  padding: 0.25rem;
-  border-radius: 0.75rem;
-  background: var(--color-linen-200);
+  gap: 0.125rem;
+  padding: 0.2rem;
+  border-radius: 0.625rem;
+  background: rgba(118, 118, 128, 0.12);
 }
 
 [data-slot="tabs-tab"] {
   position: relative;
   z-index: 1;
-  border-radius: 0.55rem;
-  padding: 0.4rem 0.85rem;
-  font-size: 0.85rem;
+  border-radius: 0.45rem;
+  padding: 0.35rem 0.8rem;
+  font-size: 0.8125rem;
   font-weight: 500;
-  color: var(--loom-ink-muted);
+  color: var(--loom-label-secondary);
   cursor: pointer;
-  transition: color 160ms ease;
+  transition: color 150ms ease;
 
   &[data-selected] {
-    color: var(--loom-ink);
+    color: var(--loom-label);
   }
 }
 
@@ -344,14 +364,16 @@ body {
   left: var(--active-tab-left);
   width: var(--active-tab-width);
   height: var(--active-tab-height);
-  border-radius: 0.55rem;
-  background: var(--loom-surface);
-  box-shadow: 0 1px 3px rgba(22, 21, 19, 0.08);
+  border-radius: 0.45rem;
+  background: #ffffff;
+  box-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.1),
+    0 0 0 0.5px rgba(0, 0, 0, 0.04);
   transition:
-    top 180ms ease,
-    left 180ms ease,
-    width 180ms ease,
-    height 180ms ease;
+    top 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    left 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 180ms cubic-bezier(0.22, 1, 0.36, 1);
 
   &:not([data-visible]) {
     opacity: 0;
@@ -362,7 +384,7 @@ body {
   }
 }
 
-/* Toast Region */
+/* Toast Region (Translucent macOS Notification Pill) */
 [data-slot="toast-region"] {
   position: fixed;
   right: 1.25rem;
@@ -371,7 +393,7 @@ body {
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
-  max-width: 24rem;
+  max-width: 22rem;
 }
 
 [data-slot="toast"] {
@@ -379,15 +401,17 @@ body {
   align-items: flex-start;
   justify-content: space-between;
   gap: 0.75rem;
-  border-radius: 0.85rem;
-  border: 1px solid var(--loom-border);
-  background: var(--color-ink-950);
-  color: #fcfbf8;
-  padding: 0.85rem 1rem;
-  box-shadow: 0 16px 40px -12px rgba(22, 21, 19, 0.35);
+  border-radius: 0.875rem;
+  border: 0.5px solid rgba(0, 0, 0, 0.08);
+  background: rgba(29, 29, 31, 0.92);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  color: #f5f5f7;
+  padding: 0.8rem 1rem;
+  box-shadow: 0 14px 36px -8px rgba(0, 0, 0, 0.28);
   transition:
     opacity 180ms ease,
-    transform 200ms ease;
+    transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
 
   &:is([data-starting-style], [data-ending-style]) {
     opacity: 0;

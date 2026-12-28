@@ -73,8 +73,10 @@ function CollectionListPage() {
   if (!def) {
     return (
       <Card className="p-8 text-center">
-        <p className="text-ink-950 font-serif text-xl">Unknown collection “{collection}”</p>
-        <p className="text-ink-500 mt-2 text-sm">
+        <p className="text-label-primary text-lg font-semibold">
+          Unknown collection “{collection}”
+        </p>
+        <p className="text-label-secondary mt-2 text-sm">
           Add it in <code className="font-mono">packages/schema/src/loom.config.ts</code>.
         </p>
       </Card>
@@ -90,16 +92,16 @@ function CollectionListPage() {
         actions={
           <Link to="/collections/$collection/new" params={{ collection: def.slug }}>
             <Button variant="solid">
-              <PlusIcon className="h-4 w-4" aria-hidden="true" />
+              <PlusIcon className="h-3.5 w-3.5" aria-hidden="true" />
               New {def.singularLabel}
             </Button>
           </Link>
         }
       />
 
-      {/* Filter & Search Bar */}
+      {/* Segmented Filter & Search Bar */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="bg-linen-200/80 inline-flex items-center gap-1 rounded-xl p-1">
+        <div className="inline-flex items-center gap-0.5 rounded-[10px] bg-black/[0.06] p-0.5">
           {STATUS_FILTERS.map((filter) => (
             <button
               key={filter.value}
@@ -109,10 +111,10 @@ function CollectionListPage() {
                 setStatus(filter.value);
               }}
               className={cn(
-                "cursor-pointer rounded-lg px-3 py-1.5 text-xs font-medium transition-colors",
+                "cursor-pointer rounded-[8px] px-3 py-1 text-xs font-medium transition-all",
                 status === filter.value
-                  ? "text-ink-950 bg-white shadow-2xs"
-                  : "text-ink-600 hover:text-ink-950",
+                  ? "text-label-primary bg-white shadow-[0_1px_2px_rgba(0,0,0,0.1)]"
+                  : "text-label-secondary hover:text-label-primary",
               )}
             >
               {filter.label}
@@ -120,8 +122,8 @@ function CollectionListPage() {
           ))}
         </div>
 
-        <div className="relative w-full sm:w-72">
-          <SearchIcon className="text-ink-400 pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2" />
+        <div className="relative w-full sm:w-68">
+          <SearchIcon className="text-label-tertiary pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2" />
           <Input
             placeholder={`Search ${def.label.toLowerCase()}…`}
             className="pl-9"
@@ -131,7 +133,7 @@ function CollectionListPage() {
         </div>
       </div>
 
-      {/* Entries Table */}
+      {/* Entries List */}
       {loading ? (
         <Card className="overflow-hidden">
           <ListRowSkeleton rows={5} />
@@ -148,32 +150,34 @@ function CollectionListPage() {
           action={
             <Link to="/collections/$collection/new" params={{ collection: def.slug }}>
               <Button variant="solid">
-                <PlusIcon className="h-4 w-4" aria-hidden="true" />
-                Create {def.singularLabel}
+                <PlusIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                New {def.singularLabel}
               </Button>
             </Link>
           }
         />
       ) : (
         <Card className="overflow-hidden">
-          <div className="border-linen-200 bg-linen-50/80 text-ink-500 flex items-center justify-between border-b px-5 py-2.5 text-[11px] font-semibold tracking-wider uppercase">
-            <span>Title & Slug ({total})</span>
+          <div className="bg-surface-subtle text-label-secondary flex items-center justify-between border-b border-black/[0.06] px-5 py-2.5 text-[11px] font-medium">
+            <span>
+              {total} {total === 1 ? def.singularLabel.toLowerCase() : def.label.toLowerCase()}
+            </span>
             <span>Status</span>
           </div>
-          <div className="divide-linen-200 divide-y">
+          <div className="divide-y divide-black/[0.06]">
             {entries.map((entry) => (
               <Link
                 key={entry.id}
                 to="/entries/$entryId"
                 params={{ entryId: entry.id }}
-                className="group hover:bg-linen-50 flex items-center justify-between gap-4 px-5 py-4 transition-colors"
+                className="group flex items-center justify-between gap-4 px-5 py-3.5 transition-colors hover:bg-black/[0.02]"
               >
                 <div className="min-w-0">
-                  <p className="text-ink-950 truncate text-sm font-semibold group-hover:text-indigo-700">
+                  <p className="text-label-primary truncate text-[14px] font-medium tracking-[-0.01em]">
                     {entry.title}
                   </p>
-                  <p className="text-ink-500 mt-0.5 flex flex-wrap items-center gap-2 text-xs">
-                    <span className="font-mono text-[11px] text-indigo-700">/{entry.slug}</span>
+                  <p className="text-label-secondary mt-0.5 flex flex-wrap items-center gap-2 text-xs">
+                    <span className="font-mono text-[11px]">/{entry.slug}</span>
                     <span>·</span>
                     <span>
                       Updated{" "}
@@ -188,7 +192,7 @@ function CollectionListPage() {
                 <div className="flex shrink-0 items-center gap-2.5">
                   <StatusBadge status={entry.status} />
                   <ChevronRightIcon
-                    className="text-ink-400 h-4 w-4 transition-transform group-hover:translate-x-0.5 group-hover:text-indigo-600"
+                    className="text-label-tertiary group-hover:text-label-primary h-4 w-4 transition-transform group-hover:translate-x-0.5"
                     aria-hidden="true"
                   />
                 </div>

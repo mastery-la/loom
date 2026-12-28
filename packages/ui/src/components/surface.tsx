@@ -6,7 +6,7 @@ export function Card({ className, children, ...props }: HTMLAttributes<HTMLDivEl
   return (
     <div
       className={cn(
-        "border-linen-200 rounded-2xl border bg-white shadow-[0_1px_2px_rgba(22,21,19,0.04)]",
+        "rounded-2xl border border-black/[0.06] bg-white shadow-[0_1px_2px_rgba(0,0,0,0.03)]",
         className,
       )}
       {...props}
@@ -16,14 +16,14 @@ export function Card({ className, children, ...props }: HTMLAttributes<HTMLDivEl
   );
 }
 
-export type BadgeTone = "neutral" | "indigo" | "sage" | "ochre" | "terracotta";
+export type BadgeTone = "neutral" | "blue" | "green" | "amber" | "red";
 
 const badgeTones: Record<BadgeTone, string> = {
-  neutral: "bg-linen-200/80 text-ink-700 border-linen-300/70",
-  indigo: "bg-indigo-100 text-indigo-700 border-indigo-500/20",
-  sage: "bg-sage-100 text-sage-700 border-sage-600/20",
-  ochre: "bg-ochre-100 text-ochre-700 border-ochre-700/20",
-  terracotta: "bg-terracotta-100 text-terracotta-600 border-terracotta-600/20",
+  neutral: "bg-black/[0.05] text-label-secondary",
+  blue: "bg-accent-soft text-accent",
+  green: "bg-system-green-soft text-system-green",
+  amber: "bg-system-amber-soft text-system-amber",
+  red: "bg-system-red-soft text-system-red",
 };
 
 export function Badge({
@@ -38,7 +38,7 @@ export function Badge({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium",
+        "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-medium tracking-[-0.005em]",
         badgeTones[tone],
         className,
       )}
@@ -50,9 +50,13 @@ export function Badge({
 
 export function StatusBadge({ status }: { readonly status: "draft" | "published" | "archived" }) {
   const tone: BadgeTone =
-    status === "published" ? "sage" : status === "draft" ? "ochre" : "neutral";
+    status === "published" ? "green" : status === "draft" ? "amber" : "neutral";
   const dot =
-    status === "published" ? "bg-sage-600" : status === "draft" ? "bg-ochre-700" : "bg-ink-400";
+    status === "published"
+      ? "bg-system-green-dot"
+      : status === "draft"
+        ? "bg-system-amber-dot"
+        : "bg-label-tertiary";
 
   return (
     <Badge tone={tone}>
@@ -74,19 +78,17 @@ export function PageHeader({
   readonly actions?: ReactNode;
 }) {
   return (
-    <div className="border-linen-200 flex flex-col gap-4 border-b pb-6 sm:flex-row sm:items-end sm:justify-between">
+    <div className="flex flex-col gap-4 pb-2 sm:flex-row sm:items-end sm:justify-between">
       <div className="space-y-1">
-        {eyebrow ? (
-          <p className="text-xs font-semibold tracking-wider text-indigo-600 uppercase">
-            {eyebrow}
-          </p>
-        ) : null}
-        <h1 className="text-ink-950 font-serif text-3xl font-semibold tracking-tight">{title}</h1>
+        {eyebrow ? <p className="text-label-secondary text-xs font-medium">{eyebrow}</p> : null}
+        <h1 className="text-label-primary text-[28px] leading-tight font-semibold tracking-[-0.03em]">
+          {title}
+        </h1>
         {description ? (
-          <p className="text-ink-500 max-w-2xl text-sm leading-relaxed">{description}</p>
+          <p className="text-label-secondary max-w-xl text-sm leading-relaxed">{description}</p>
         ) : null}
       </div>
-      {actions ? <div className="flex flex-wrap items-center gap-2.5">{actions}</div> : null}
+      {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
     </div>
   );
 }
@@ -103,12 +105,14 @@ export function EmptyState({
   readonly action?: ReactNode;
 }) {
   return (
-    <div className="border-linen-300 bg-linen-50/70 flex flex-col items-center justify-center rounded-2xl border border-dashed px-6 py-14 text-center">
-      <div className="ring-linen-200 mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-white text-indigo-600 shadow-2xs ring-1">
+    <div className="flex flex-col items-center justify-center rounded-2xl border border-black/[0.06] bg-white px-6 py-16 text-center shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
+      <div className="bg-fill-subtle text-label-secondary mb-3.5 flex h-11 w-11 items-center justify-center rounded-2xl">
         {icon}
       </div>
-      <h3 className="text-ink-950 font-serif text-lg font-semibold">{title}</h3>
-      <p className="text-ink-500 mt-1 max-w-sm text-sm">{description}</p>
+      <h3 className="text-label-primary text-[15px] font-semibold tracking-[-0.015em]">{title}</h3>
+      <p className="text-label-secondary mt-1 max-w-xs text-[13px] leading-relaxed">
+        {description}
+      </p>
       {action ? <div className="mt-5">{action}</div> : null}
     </div>
   );

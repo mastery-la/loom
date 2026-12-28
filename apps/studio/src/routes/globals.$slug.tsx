@@ -87,7 +87,7 @@ function GlobalEditorPage() {
   if (!def) {
     return (
       <Card className="p-8 text-center">
-        <p className="text-ink-950 font-serif text-xl">Global “{slug}” not found.</p>
+        <p className="text-label-primary text-lg font-semibold">Global “{slug}” not found.</p>
       </Card>
     );
   }
@@ -97,29 +97,29 @@ function GlobalEditorPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Site Global"
+        eyebrow="Global"
         title={def.label}
         description={def.description}
         actions={
-          <div className="flex items-center gap-2.5">
-            {dirty ? <Badge tone="ochre">Unsaved changes</Badge> : null}
+          <div className="flex items-center gap-2">
+            {dirty ? <Badge tone="amber">Unsaved</Badge> : null}
             <Button variant="solid" disabled={saving || loading} onClick={handleSave}>
-              <SaveIcon className="h-4 w-4" aria-hidden="true" />
-              <span>{saving ? "Saving…" : "Save Changes"}</span>
-              <Kbd className="border-indigo-500/40 bg-indigo-700/60 text-white">⌘S</Kbd>
+              <SaveIcon className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{saving ? "Saving…" : "Save"}</span>
+              <Kbd className="border-white/25 bg-white/15 text-white">⌘S</Kbd>
             </Button>
           </div>
         }
       />
 
       {loading ? (
-        <Card className="space-y-5 p-8">
-          <Skeleton className="h-10 w-full" />
-          <Skeleton className="h-10 w-full" />
+        <Card className="space-y-5 p-7">
+          <Skeleton className="h-9 w-full" />
+          <Skeleton className="h-9 w-full" />
           <Skeleton className="h-24 w-full" />
         </Card>
       ) : (
-        <Card className="space-y-6 p-6 sm:p-8">
+        <Card className="space-y-6 p-6 sm:p-7">
           {fields.map(([name, field]) => (
             <FieldRenderer
               key={name}

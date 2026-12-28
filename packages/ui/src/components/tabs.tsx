@@ -37,7 +37,7 @@ export function LoomTabs({
           onValueChange?.(next);
         }
       }}
-      className={cn("space-y-4", className)}
+      className={cn("space-y-3.5", className)}
     >
       <TabsList aria-label={ariaLabel}>
         {items.map((item) => (
@@ -45,7 +45,7 @@ export function LoomTabs({
             <span className="inline-flex items-center gap-1.5">
               {item.label}
               {item.badge !== undefined ? (
-                <span className="bg-linen-300/70 text-ink-700 rounded-full px-1.5 py-0.5 text-[10px] font-semibold">
+                <span className="text-label-secondary rounded-full bg-black/[0.06] px-1.5 py-0.5 text-[10px] font-semibold">
                   {item.badge}
                 </span>
               ) : null}

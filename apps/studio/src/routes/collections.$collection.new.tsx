@@ -34,7 +34,9 @@ function NewEntryPage() {
   if (!def) {
     return (
       <Card className="p-8 text-center">
-        <p className="text-ink-950 font-serif text-xl">Collection “{collection}” not found.</p>
+        <p className="text-label-primary text-lg font-semibold">
+          Collection “{collection}” not found.
+        </p>
       </Card>
     );
   }
@@ -90,31 +92,30 @@ function NewEntryPage() {
       <Link
         to="/collections/$collection"
         params={{ collection: def.slug }}
-        className="text-ink-500 hover:text-ink-950 inline-flex items-center gap-1.5 text-xs font-semibold"
+        className="text-accent inline-flex items-center gap-1 text-xs font-medium hover:underline"
       >
         <ArrowLeftIcon className="h-3.5 w-3.5" aria-hidden="true" />
-        Back to {def.label}
+        {def.label}
       </Link>
 
       <PageHeader
-        eyebrow={def.label}
         title={`New ${def.singularLabel}`}
         description={def.description}
         actions={
           <>
             <Button variant="secondary" disabled={saving} onClick={() => handleCreate("draft")}>
-              <SaveIcon className="h-4 w-4" aria-hidden="true" />
+              <SaveIcon className="h-3.5 w-3.5" aria-hidden="true" />
               Save Draft
             </Button>
             <Button variant="solid" disabled={saving} onClick={() => handleCreate("published")}>
-              <CheckIcon className="h-4 w-4" aria-hidden="true" />
-              Publish Now
+              <CheckIcon className="h-3.5 w-3.5" aria-hidden="true" />
+              Publish
             </Button>
           </>
         }
       />
 
-      <Card className="space-y-6 p-6 sm:p-8">
+      <Card className="space-y-6 p-6 sm:p-7">
         {fieldEntries.map(([name, field]) => (
           <FieldRenderer
             key={name}

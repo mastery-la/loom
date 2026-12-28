@@ -39,25 +39,25 @@ function renderMarkdownPreview(markdown: string): string {
     .replaceAll(">", "&gt;")
     .replaceAll(
       /^### (.+)$/gm,
-      '<h3 class="mt-5 mb-2 font-serif text-lg font-semibold text-ink-950">$1</h3>',
+      '<h3 class="mt-5 mb-2 text-base font-semibold tracking-[-0.015em] text-label-primary">$1</h3>',
     )
     .replaceAll(
       /^## (.+)$/gm,
-      '<h2 class="mt-6 mb-2 font-serif text-xl font-semibold text-ink-950">$1</h2>',
+      '<h2 class="mt-6 mb-2 text-lg font-semibold tracking-[-0.02em] text-label-primary">$1</h2>',
     )
     .replaceAll(
       /^# (.+)$/gm,
-      '<h1 class="mt-6 mb-3 font-serif text-2xl font-semibold text-ink-950">$1</h1>',
+      '<h1 class="mt-6 mb-3 text-xl font-semibold tracking-[-0.025em] text-label-primary">$1</h1>',
     )
     .replaceAll(
       /^> (.+)$/gm,
-      '<blockquote class="my-3 border-l-2 border-indigo-500/50 pl-3.5 text-ink-600 italic">$1</blockquote>',
+      '<blockquote class="my-3 border-l-2 border-black/15 pl-3.5 text-label-secondary italic">$1</blockquote>',
     )
-    .replaceAll(/\*\*(.+?)\*\*/g, '<strong class="font-semibold text-ink-950">$1</strong>')
+    .replaceAll(/\*\*(.+?)\*\*/g, '<strong class="font-semibold text-label-primary">$1</strong>')
     .replaceAll(/\*(.+?)\*/g, '<em class="italic">$1</em>')
     .replaceAll(
       /`([^`]+)`/g,
-      '<code class="rounded bg-linen-200 px-1.5 py-0.5 font-mono text-xs text-indigo-700">$1</code>',
+      '<code class="rounded bg-black/[0.06] px-1.5 py-0.5 font-mono text-xs text-label-primary">$1</code>',
     )
     .replaceAll(/^- (.+)$/gm, '<li class="ml-5 list-disc">$1</li>')
     .replaceAll("\n\n", '</p><p class="mt-3 leading-relaxed">');
@@ -128,7 +128,7 @@ export function FieldRenderer({
           checked={Boolean(value)}
           onCheckedChange={(next) => onChange(next)}
         />
-        {error ? <p className="text-terracotta-600 text-xs font-medium">{error}</p> : null}
+        {error ? <p className="text-system-red text-xs font-medium">{error}</p> : null}
       </div>
     );
   }
@@ -162,8 +162,8 @@ export function FieldRenderer({
       <div className="flex items-center justify-between gap-2">
         <FieldLabel required={isRequired}>{field.label}</FieldLabel>
         {stats ? (
-          <span className="text-ink-400 font-mono text-[11px]">
-            {stats.words} words · ~{stats.minutes} min read
+          <span className="text-label-tertiary text-[11px] tabular-nums">
+            {stats.words} words · {stats.minutes} min read
           </span>
         ) : null}
       </div>
@@ -179,11 +179,11 @@ export function FieldRenderer({
       {field.kind === "slug" ? (
         <div className="flex items-center gap-2">
           <div className="relative flex-1">
-            <span className="text-ink-400 pointer-events-none absolute top-1/2 left-3.5 -translate-y-1/2 font-mono text-xs">
+            <span className="text-label-tertiary pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 font-mono text-xs">
               /
             </span>
             <Input
-              className="pl-7 font-mono text-xs"
+              className="pl-6.5 font-mono text-xs"
               placeholder={field.placeholder}
               value={stringValue}
               onValueChange={(next) => onChange(next)}
@@ -192,7 +192,7 @@ export function FieldRenderer({
           <Button
             variant="secondary"
             size="sm"
-            className="h-10 shrink-0"
+            className="h-9.5 shrink-0"
             onClick={() => {
               const sourceKey = field.meta?.from ?? "title";
               const sourceVal = allValues[sourceKey];
@@ -225,11 +225,11 @@ export function FieldRenderer({
               value: "write",
               label: "Write",
               content: (
-                <div className="border-linen-300 overflow-hidden rounded-xl border bg-white focus-within:border-indigo-500 focus-within:ring-3 focus-within:ring-indigo-500/15">
+                <div className="focus-within:border-accent focus-within:ring-accent/18 overflow-hidden rounded-[10px] border border-black/[0.12] bg-white transition-all focus-within:ring-[3.5px]">
                   <div
                     role="toolbar"
                     aria-label="Markdown formatting"
-                    className="border-linen-200 bg-linen-50/90 flex flex-wrap items-center gap-1 border-b px-2.5 py-1.5"
+                    className="bg-surface-subtle flex flex-wrap items-center gap-0.5 border-b border-black/[0.06] px-2 py-1.5"
                   >
                     {[
                       {
@@ -279,7 +279,7 @@ export function FieldRenderer({
                         title={tool.label}
                         aria-label={tool.label}
                         onClick={() => appendMarkdownSnippet(tool.snippet)}
-                        className="text-ink-600 hover:bg-linen-200/80 hover:text-ink-950 cursor-pointer rounded-lg p-1.5 transition-colors"
+                        className="text-label-secondary hover:text-label-primary cursor-pointer rounded-md p-1.5 transition-colors hover:bg-black/[0.06]"
                       >
                         {tool.icon}
                       </button>
@@ -287,7 +287,7 @@ export function FieldRenderer({
                   </div>
                   <Textarea
                     rows={14}
-                    className="rounded-none border-0 font-mono text-[13px] leading-6 focus:ring-0"
+                    className="rounded-none border-0 font-mono text-[13px] leading-6 shadow-none focus:ring-0"
                     placeholder={field.placeholder}
                     value={stringValue}
                     onValueChange={(next) => onChange(next)}
@@ -297,15 +297,15 @@ export function FieldRenderer({
             },
             {
               value: "preview",
-              label: "Editorial Preview",
+              label: "Preview",
               content: (
                 <div
-                  className="border-linen-200 bg-linen-50/70 text-ink-800 min-h-60 rounded-xl border p-6 text-sm"
+                  className="bg-surface-subtle text-label-primary min-h-60 rounded-[10px] border border-black/[0.08] p-6 text-sm"
                   dangerouslySetInnerHTML={{
                     __html:
                       stringValue.trim() !== ""
                         ? `<p class="leading-relaxed">${renderMarkdownPreview(stringValue)}</p>`
-                        : '<p class="text-ink-400 italic">Nothing written yet…</p>',
+                        : '<p class="text-label-tertiary italic">Nothing written yet…</p>',
                   }}
                 />
               ),
@@ -352,7 +352,7 @@ export function FieldRenderer({
       ) : null}
 
       {field.kind === "tags" ? (
-        <div className="space-y-2.5">
+        <div className="space-y-2">
           <Input
             placeholder={field.placeholder ?? "Type a tag and press Enter…"}
             value={tagDraft}
@@ -375,14 +375,14 @@ export function FieldRenderer({
               {tagList.map((tag) => (
                 <span
                   key={tag}
-                  className="border-linen-300 bg-linen-100 text-ink-800 inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium"
+                  className="text-label-primary inline-flex items-center gap-1 rounded-full bg-black/[0.06] px-2.5 py-0.5 text-xs font-medium"
                 >
                   <span>#{tag}</span>
                   <button
                     type="button"
                     aria-label={`Remove tag ${tag}`}
                     onClick={() => onChange(tagList.filter((t) => t !== tag))}
-                    className="text-ink-400 hover:text-ink-900 cursor-pointer rounded-full p-0.5"
+                    className="text-label-tertiary hover:text-label-primary cursor-pointer rounded-full p-0.5"
                   >
                     <XIcon className="h-3 w-3" aria-hidden="true" />
                   </button>
@@ -418,7 +418,7 @@ export function FieldRenderer({
       {field.kind === "media" ? (
         <>
           {mediaValue ? (
-            <div className="border-linen-200 bg-linen-50/70 flex items-center gap-4 rounded-xl border p-3">
+            <div className="bg-surface-subtle flex items-center gap-4 rounded-xl border border-black/[0.07] p-3">
               <img
                 src={resolveMediaUrl(mediaValue.url, {
                   width: 240,
@@ -426,13 +426,15 @@ export function FieldRenderer({
                   format: "auto",
                 })}
                 alt={mediaValue.alt ?? ""}
-                className="ring-linen-200 h-18 w-24 rounded-lg object-cover ring-1"
+                className="h-18 w-24 rounded-lg object-cover ring-1 ring-black/[0.06]"
               />
               <div className="min-w-0 flex-1">
-                <p className="text-ink-900 truncate text-sm font-medium">
+                <p className="text-label-primary truncate text-[13px] font-medium">
                   {mediaValue.alt || mediaValue.id}
                 </p>
-                <p className="text-ink-500 truncate font-mono text-xs">{mediaValue.url}</p>
+                <p className="text-label-secondary truncate font-mono text-[11px]">
+                  {mediaValue.url}
+                </p>
                 <div className="mt-2 flex items-center gap-2">
                   <Button size="sm" variant="secondary" onClick={() => setMediaPickerOpen(true)}>
                     Replace
@@ -448,7 +450,7 @@ export function FieldRenderer({
             <button
               type="button"
               onClick={() => setMediaPickerOpen(true)}
-              className="border-linen-300 bg-linen-50/60 text-ink-600 flex cursor-pointer items-center justify-center gap-2.5 rounded-xl border border-dashed px-4 py-7 text-sm font-medium transition-colors hover:border-indigo-500 hover:bg-indigo-50/40 hover:text-indigo-700"
+              className="bg-surface-subtle text-label-secondary hover:border-accent hover:text-accent flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-black/[0.16] px-4 py-7 text-[13px] font-medium transition-colors"
             >
               <ImageIcon className="h-4 w-4" aria-hidden="true" />
               <span>Choose or upload image</span>

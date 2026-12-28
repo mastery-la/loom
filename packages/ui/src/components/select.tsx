@@ -6,7 +6,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@ui-sdk/react/select";
-import { CheckIcon, ChevronDownIcon } from "lucide-react";
+import { CheckIcon, ChevronsUpDownIcon } from "lucide-react";
 
 import { cn } from "../cn.ts";
 
@@ -29,7 +29,7 @@ export function SelectField({
   value,
   onValueChange,
   options,
-  placeholder = "Choose an option",
+  placeholder = "Select…",
   disabled,
   className,
   "aria-label": ariaLabel,
@@ -45,21 +45,24 @@ export function SelectField({
       <SelectTrigger
         aria-label={ariaLabel}
         className={cn(
-          "border-linen-300 text-ink-950 flex h-10 w-full cursor-pointer items-center justify-between gap-2 rounded-xl border bg-white px-3.5 text-sm transition-colors",
-          "hover:border-linen-400 focus-visible:border-indigo-500 focus-visible:ring-3 focus-visible:ring-indigo-500/15 focus-visible:outline-none",
-          "disabled:bg-linen-100 disabled:text-ink-400 disabled:cursor-not-allowed",
+          "text-label-primary flex h-9.5 w-full cursor-pointer items-center justify-between gap-2 rounded-[10px] border border-black/[0.12] bg-white px-3 text-[13.5px] shadow-[inset_0_1px_1px_rgba(0,0,0,0.02)] transition-all",
+          "focus-visible:border-accent focus-visible:ring-accent/18 hover:border-black/[0.2] focus-visible:ring-[3.5px] focus-visible:outline-none",
+          "disabled:bg-fill-subtle disabled:text-label-tertiary disabled:cursor-not-allowed",
           className,
         )}
       >
         <SelectValue />
-        <ChevronDownIcon className="text-ink-400 h-4 w-4 shrink-0" aria-hidden="true" />
+        <ChevronsUpDownIcon
+          className="text-label-tertiary h-3.5 w-3.5 shrink-0"
+          aria-hidden="true"
+        />
       </SelectTrigger>
       <SelectContent>
         {options.map((option) => (
           <SelectItem key={option.value} value={option.value}>
             <span>{option.label}</span>
             <SelectItemIndicator>
-              <CheckIcon className="h-4 w-4 text-indigo-600" aria-hidden="true" />
+              <CheckIcon className="text-accent h-3.5 w-3.5" aria-hidden="true" />
             </SelectItemIndicator>
           </SelectItem>
         ))}

@@ -96,7 +96,7 @@ function ApiKeysPage() {
       <PageHeader
         eyebrow="Content Delivery"
         title="API Keys"
-        description="Published content is publicly readable by default. Create scoped Bearer keys to unlock draft previews from your website app."
+        description="Published content is publicly readable. Create scoped Bearer keys for draft previews."
         actions={
           <Button
             variant="solid"
@@ -105,34 +105,32 @@ function ApiKeysPage() {
               setCreateOpen(true);
             }}
           >
-            <PlusIcon className="h-4 w-4" aria-hidden="true" />
-            New API Key
+            <PlusIcon className="h-3.5 w-3.5" aria-hidden="true" />
+            New Key
           </Button>
         }
       />
 
       {/* Quickstart Snippet */}
-      <Card className="bg-ink-950 text-linen-100 space-y-3 p-5">
+      <Card className="bg-label-primary space-y-3 border-transparent p-5 text-white">
         <div className="flex items-center justify-between gap-2">
-          <p className="text-linen-400 text-xs font-semibold tracking-wider uppercase">
-            Typed Website Client (@loom/client)
-          </p>
+          <p className="text-xs font-medium text-white/60">Typed Client (@loom/client)</p>
           <Button
             size="sm"
             variant="ghost"
-            className="text-linen-300 hover:bg-white/10 hover:text-white"
+            className="text-white/75 hover:bg-white/10 hover:text-white"
             onClick={() => {
               void navigator.clipboard?.writeText(
                 `import { createLoomClient } from "@loom/client";\nimport type { AppLoomConfig } from "@loom/schema";\n\nexport const loom = createLoomClient<AppLoomConfig>({\n  baseUrl: "${getApiUrl()}",\n});`,
               );
-              loomToast("Copied client snippet");
+              loomToast("Copied snippet");
             }}
           >
             <CopyIcon className="h-3.5 w-3.5" aria-hidden="true" />
             Copy
           </Button>
         </div>
-        <pre className="text-linen-100 overflow-x-auto font-mono text-xs leading-relaxed">
+        <pre className="overflow-x-auto font-mono text-xs leading-relaxed text-white/90">
           {`import { createLoomClient } from "@loom/client";
 import type { AppLoomConfig } from "@loom/schema";
 
@@ -153,16 +151,16 @@ const { entries: posts } = await loom.collection("posts").list();`}
         <EmptyState
           icon={<KeyRoundIcon className="h-5 w-5" />}
           title="No API keys yet"
-          description="Create a preview key to test unpublished drafts inside your TanStack Start website."
+          description="Create a preview key to fetch unpublished drafts from your website app."
           action={
             <Button variant="solid" onClick={() => setCreateOpen(true)}>
-              <PlusIcon className="h-4 w-4" aria-hidden="true" />
-              Create API Key
+              <PlusIcon className="h-3.5 w-3.5" aria-hidden="true" />
+              New Key
             </Button>
           }
         />
       ) : (
-        <Card className="divide-linen-200 divide-y overflow-hidden">
+        <Card className="divide-y divide-black/[0.06] overflow-hidden">
           {keys.map((key) => (
             <div
               key={key.id}
@@ -170,17 +168,17 @@ const { entries: posts } = await loom.collection("posts").list();`}
             >
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <p className="text-ink-950 text-sm font-semibold">{key.name}</p>
-                  <code className="bg-linen-100 text-ink-700 rounded-md px-2 py-0.5 font-mono text-[11px]">
+                  <p className="text-label-primary text-[14px] font-medium">{key.name}</p>
+                  <code className="bg-fill-subtle text-label-secondary rounded-md px-2 py-0.5 font-mono text-[11px]">
                     {key.keyPrefix}…
                   </code>
                   {key.revokedAt ? (
-                    <Badge tone="terracotta">Revoked</Badge>
+                    <Badge tone="red">Revoked</Badge>
                   ) : (
-                    <Badge tone="sage">Active</Badge>
+                    <Badge tone="green">Active</Badge>
                   )}
                 </div>
-                <div className="text-ink-500 flex flex-wrap items-center gap-2 text-xs">
+                <div className="text-label-secondary flex flex-wrap items-center gap-2 text-xs">
                   <span>Scopes: {key.scopes.join(", ")}</span>
                   <span>·</span>
                   <span>Created {new Date(key.createdAt).toLocaleDateString()}</span>
@@ -197,7 +195,7 @@ const { entries: posts } = await loom.collection("posts").list();`}
                 <ConfirmDialog
                   title={`Revoke “${key.name}”?`}
                   description="Any app using this Bearer key will immediately lose draft preview access."
-                  confirmLabel="Revoke key"
+                  confirmLabel="Revoke"
                   onConfirm={() => handleRevoke(key.id)}
                   trigger={
                     <Button size="sm" variant="secondary">
@@ -216,17 +214,17 @@ const { entries: posts } = await loom.collection("posts").list();`}
       <ModalDialog
         open={createOpen}
         onOpenChange={setCreateOpen}
-        title={createdSecret ? "Save your secret key" : "Create Delivery API Key"}
+        title={createdSecret ? "Save your secret key" : "New API Key"}
         description={
           createdSecret
-            ? "This secret is shown only once. Store it in your environment variables."
+            ? "This secret is shown once. Store it in your environment variables."
             : "Keys are SHA-256 hashed in D1 so Loom never stores the raw token."
         }
       >
         {createdSecret ? (
           <div className="space-y-4">
-            <div className="border-linen-300 bg-linen-50 flex items-center gap-2 rounded-xl border p-3">
-              <code className="text-ink-950 flex-1 font-mono text-xs break-all">
+            <div className="bg-surface-subtle flex items-center gap-2 rounded-xl border border-black/[0.08] p-3">
+              <code className="text-label-primary flex-1 font-mono text-xs break-all">
                 {createdSecret}
               </code>
               <Button
@@ -250,7 +248,7 @@ const { entries: posts } = await loom.collection("posts").list();`}
         ) : (
           <form onSubmit={handleCreate} className="space-y-4">
             <Field>
-              <FieldLabel required>Key Name</FieldLabel>
+              <FieldLabel required>Name</FieldLabel>
               <Input
                 placeholder="Website Preview Environment"
                 value={name}
@@ -268,7 +266,7 @@ const { entries: posts } = await loom.collection("posts").list();`}
                 Cancel
               </Button>
               <Button type="submit" variant="solid" disabled={!name.trim()}>
-                Generate Key
+                Create Key
               </Button>
             </div>
           </form>

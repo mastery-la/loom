@@ -16,12 +16,12 @@ export function LoomToaster() {
       {() => (
         <Toast>
           <div className="space-y-0.5">
-            <ToastTitle className="text-linen-50 text-sm font-medium" />
-            <ToastDescription className="text-linen-300 text-xs" />
+            <ToastTitle className="text-[13px] font-medium text-white" />
+            <ToastDescription className="text-xs text-white/70" />
           </div>
           <ToastClose
             aria-label="Dismiss notification"
-            className="text-linen-300 cursor-pointer rounded-md p-1 hover:bg-white/10 hover:text-white"
+            className="cursor-pointer rounded-md p-1 text-white/60 hover:bg-white/10 hover:text-white"
           >
             <XIcon className="h-3.5 w-3.5" aria-hidden="true" />
           </ToastClose>

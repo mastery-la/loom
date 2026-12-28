@@ -38,7 +38,7 @@ export interface CommandPaletteGroup {
 
 export function CommandPalette({
   groups,
-  placeholder = "Jump to a collection, create an entry, or open media…",
+  placeholder = "Search Loom Studio…",
 }: {
   readonly groups: ReadonlyArray<CommandPaletteGroup>;
   readonly placeholder?: string;
@@ -49,16 +49,16 @@ export function CommandPalette({
     <Dialog open={open} onOpenChange={(next) => setOpen(next)}>
       <DialogTrigger
         shortcut="mod+k"
-        className="border-linen-300/90 text-ink-500 hover:border-linen-400 hover:text-ink-900 flex h-9 w-full cursor-pointer items-center justify-between gap-2 rounded-xl border bg-white/90 px-3 text-xs shadow-2xs transition-all"
+        className="text-label-secondary hover:text-label-primary flex h-8.5 w-full cursor-pointer items-center justify-between gap-2 rounded-[9px] bg-black/[0.05] px-2.5 text-[13px] transition-colors hover:bg-black/[0.075]"
       >
         <span className="inline-flex items-center gap-2 truncate">
-          <SearchIcon className="text-ink-400 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-          <span className="truncate">Quick jump…</span>
+          <SearchIcon className="text-label-tertiary h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span className="truncate">Search</span>
         </span>
         <Kbd>⌘K</Kbd>
       </DialogTrigger>
       <DialogBackdrop />
-      <DialogContent className="w-[min(92vw,36rem)] overflow-hidden p-0">
+      <DialogContent className="w-[min(92vw,34rem)] overflow-hidden p-0">
         <DialogTitle className="sr-only">Command palette</DialogTitle>
         <Command
           onAction={(value) => {
@@ -72,26 +72,26 @@ export function CommandPalette({
             }
           }}
         >
-          <div className="border-linen-200 flex items-center gap-2.5 border-b px-4 py-3">
-            <SearchIcon className="text-ink-400 h-4 w-4 shrink-0" aria-hidden="true" />
+          <div className="flex items-center gap-2.5 border-b border-black/[0.08] px-4 py-3">
+            <SearchIcon className="text-label-tertiary h-4 w-4 shrink-0" aria-hidden="true" />
             <CommandInput
               aria-label="Search Loom Studio commands"
               placeholder={placeholder}
-              className="text-ink-950 placeholder:text-ink-400 w-full bg-transparent text-sm focus:outline-none"
+              className="text-label-primary placeholder:text-label-tertiary w-full bg-transparent text-[15px] focus:outline-none"
             />
             <Kbd>Esc</Kbd>
           </div>
 
-          <CommandEmpty className="text-ink-500 py-10 text-center text-sm">
-            No matching destinations or actions.
+          <CommandEmpty className="text-label-secondary py-10 text-center text-sm">
+            No matching results.
           </CommandEmpty>
 
           <CommandList className="max-h-80 overflow-y-auto p-2">
             {groups.map((group, index) => (
               <Fragment key={group.label}>
-                {index > 0 ? <CommandSeparator className="bg-linen-200 my-1.5 h-px" /> : null}
+                {index > 0 ? <CommandSeparator className="my-1.5 h-px bg-black/[0.06]" /> : null}
                 <CommandGroup>
-                  <CommandGroupLabel className="text-ink-400 px-2.5 py-1.5 text-[11px] font-semibold tracking-wider uppercase">
+                  <CommandGroupLabel className="text-label-tertiary px-2.5 py-1 text-[11px] font-medium">
                     {group.label}
                   </CommandGroupLabel>
                   {group.actions.map((action) => (
@@ -102,14 +102,14 @@ export function CommandPalette({
                     >
                       <span className="inline-flex min-w-0 items-center gap-2.5">
                         {action.icon ? (
-                          <CommandItemIcon className="text-ink-500 shrink-0">
+                          <CommandItemIcon className="text-label-secondary shrink-0">
                             {action.icon}
                           </CommandItemIcon>
                         ) : null}
                         <span className="truncate font-medium">{action.label}</span>
                       </span>
                       {action.hint ? (
-                        <span className="text-ink-400 shrink-0 font-mono text-[11px]">
+                        <span className="shrink-0 font-mono text-[11px] opacity-65">
                           {action.hint}
                         </span>
                       ) : null}

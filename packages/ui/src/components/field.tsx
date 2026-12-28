@@ -26,11 +26,11 @@ export function FieldLabel({
 }) {
   return (
     <UISDKFieldLabel
-      className={cn("text-ink-700 text-xs font-semibold tracking-wide", className)}
+      className={cn("text-label-primary text-[13px] font-medium tracking-[-0.01em]", className)}
       {...props}
     >
       {children}
-      {required ? <span className="text-terracotta-600 ml-1">*</span> : null}
+      {required ? <span className="text-system-red ml-0.5">*</span> : null}
     </UISDKFieldLabel>
   );
 }
@@ -41,7 +41,7 @@ export function FieldDescription({
 }: ComponentProps<typeof UISDKFieldDescription>) {
   return (
     <UISDKFieldDescription
-      className={cn("text-ink-500 text-xs leading-relaxed", className)}
+      className={cn("text-label-secondary text-xs leading-relaxed", className)}
       {...props}
     />
   );
@@ -49,20 +49,17 @@ export function FieldDescription({
 
 export function FieldError({ className, ...props }: ComponentProps<typeof UISDKFieldError>) {
   return (
-    <UISDKFieldError
-      className={cn("text-terracotta-600 text-xs font-medium", className)}
-      {...props}
-    />
+    <UISDKFieldError className={cn("text-system-red text-xs font-medium", className)} {...props} />
   );
 }
 
 const controlBase =
-  "w-full rounded-xl border border-linen-300 bg-white px-3.5 text-sm text-ink-950 placeholder:text-ink-400 transition-colors " +
-  "focus:border-indigo-500 focus:outline-none focus:ring-3 focus:ring-indigo-500/15 " +
-  "disabled:bg-linen-100 disabled:text-ink-400 disabled:cursor-not-allowed";
+  "w-full rounded-[10px] border border-black/[0.12] bg-white px-3 text-[13.5px] text-label-primary placeholder:text-label-tertiary shadow-[inset_0_1px_1px_rgba(0,0,0,0.02)] transition-all " +
+  "focus:border-accent focus:outline-none focus:ring-[3.5px] focus:ring-accent/18 " +
+  "disabled:bg-fill-subtle disabled:text-label-tertiary disabled:cursor-not-allowed";
 
 export function Input({ className, ...props }: ComponentProps<typeof UISDKInput>) {
-  return <UISDKInput className={cn(controlBase, "h-10", className)} {...props} />;
+  return <UISDKInput className={cn(controlBase, "h-9.5", className)} {...props} />;
 }
 
 export function Textarea({ className, ...props }: ComponentProps<typeof UISDKTextarea>) {

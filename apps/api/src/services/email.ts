@@ -12,17 +12,17 @@ export interface SendOtpInput {
 function renderOtpHtml(otp: string, purpose: string): string {
   return `<!doctype html>
 <html>
-  <body style="margin:0;padding:32px;background:#f7f4ed;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#1a1917;">
-    <div style="max-width:480px;margin:0 auto;background:#ffffff;border:1px solid #e5ded0;border-radius:16px;padding:32px;">
-      <p style="margin:0 0 8px;font-size:12px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#2b4778;">Loom Studio</p>
-      <h1 style="margin:0 0 12px;font-size:24px;font-weight:600;color:#161513;">${purpose}</h1>
-      <p style="margin:0 0 24px;font-size:15px;line-height:1.6;color:#6c665c;">
-        Enter this one-time code in Loom Studio to continue. It expires in 10 minutes.
+  <body style="margin:0;padding:32px;background:#f5f5f7;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Text','Helvetica Neue',sans-serif;color:#1d1d1f;">
+    <div style="max-width:440px;margin:0 auto;background:#ffffff;border:1px solid rgba(0,0,0,0.08);border-radius:18px;padding:32px;">
+      <p style="margin:0 0 6px;font-size:12px;font-weight:600;color:#6e6e73;">Loom Studio</p>
+      <h1 style="margin:0 0 10px;font-size:22px;font-weight:600;letter-spacing:-0.02em;color:#1d1d1f;">${purpose}</h1>
+      <p style="margin:0 0 24px;font-size:14px;line-height:1.55;color:#6e6e73;">
+        Enter this one-time verification code to continue. It expires in 10 minutes.
       </p>
-      <div style="background:#f7f4ed;border:1px solid #dfd6c5;border-radius:12px;padding:20px;text-align:center;font-family:ui-monospace,SFMono-Regular,monospace;font-size:32px;font-weight:700;letter-spacing:0.28em;color:#161513;">
+      <div style="background:#f5f5f7;border-radius:12px;padding:18px;text-align:center;font-family:-apple-system,BlinkMacSystemFont,'SF Pro Display',sans-serif;font-variant-numeric:tabular-nums;font-size:32px;font-weight:600;letter-spacing:0.24em;color:#1d1d1f;">
         ${otp}
       </div>
-      <p style="margin:24px 0 0;font-size:12px;line-height:1.5;color:#938c80;">
+      <p style="margin:24px 0 0;font-size:12px;line-height:1.5;color:#86868b;">
         If you didn't request this code, you can safely ignore this email.
       </p>
     </div>

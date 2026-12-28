@@ -115,7 +115,7 @@ export const posts = defineCollection({
   fields: {
     title: f.text({
       label: "Headline",
-      placeholder: "Weaving fast websites on the Cloudflare edge",
+      placeholder: "Publishing fast websites on the Cloudflare edge",
       required: true,
     }),
     slug: f.slug({
@@ -182,23 +182,23 @@ export const siteSettings = defineGlobal({
     siteName: f.text({
       label: "Site Name",
       required: true,
-      defaultValue: "Loom Editorial",
+      defaultValue: "Loom",
     }),
     tagline: f.text({
       label: "Tagline",
-      defaultValue: "Thoughtfully woven content on the Cloudflare edge.",
+      defaultValue: "Notes, essays, and pages published from your own Cloudflare stack.",
     }),
     description: f.textarea({
       label: "Site Description",
       rows: 3,
-      defaultValue: "A fast, calm website powered by Loom CMS, D1, R2, and Cloudflare Images.",
+      defaultValue: "A minimal publication powered by Loom CMS.",
     }),
     logo: f.media({
       label: "Brand Mark",
     }),
     footerNote: f.text({
       label: "Footer Note",
-      defaultValue: "Crafted with Loom CMS on Cloudflare Workers.",
+      defaultValue: "Published with Loom.",
     }),
     contactEmail: f.text({
       label: "Contact Email",

@@ -79,7 +79,7 @@ function MediaLibraryPage() {
       for (const file of Array.from(files)) {
         await studioApi.uploadMedia(file);
       }
-      loomToast(`Uploaded ${files.length} file${files.length > 1 ? "s" : ""} to Cloudflare R2`);
+      loomToast(`Uploaded ${files.length} file${files.length > 1 ? "s" : ""}`);
       setReloadTick((n) => n + 1);
     } catch (error) {
       loomToast("Upload failed", {
@@ -98,7 +98,7 @@ function MediaLibraryPage() {
       const res = await studioApi.updateMedia(selected.id, { alt: altDraft });
       setSelected(res.asset);
       setAssets((prev) => prev.map((a) => (a.id === res.asset.id ? res.asset : a)));
-      loomToast("Media metadata updated");
+      loomToast("Alt text saved");
     } catch (error) {
       loomToast("Update failed", {
         description: error instanceof Error ? error.message : "Could not save alt text",
@@ -111,7 +111,7 @@ function MediaLibraryPage() {
       await studioApi.deleteMedia(id);
       setSelected(null);
       setAssets((prev) => prev.filter((a) => a.id !== id));
-      loomToast("Asset deleted from R2");
+      loomToast("Asset deleted");
     } catch (error) {
       loomToast("Delete failed", {
         description: error instanceof Error ? error.message : "Could not delete asset",
@@ -123,8 +123,8 @@ function MediaLibraryPage() {
     <div className="space-y-6">
       <PageHeader
         eyebrow="Cloudflare R2 + Images"
-        title="Media Library"
-        description="Originals live in Cloudflare R2 and transform on the fly via the Cloudflare Images binding."
+        title="Media"
+        description="Originals live in R2 and resize on the fly through Cloudflare Images."
         actions={
           <>
             <input
@@ -143,28 +143,28 @@ function MediaLibraryPage() {
               disabled={uploading}
               onClick={() => fileInputRef.current?.click()}
             >
-              <UploadCloudIcon className="h-4 w-4" aria-hidden="true" />
-              {uploading ? "Uploading…" : "Upload Assets"}
+              <UploadCloudIcon className="h-3.5 w-3.5" aria-hidden="true" />
+              {uploading ? "Uploading…" : "Upload"}
             </Button>
           </>
         }
       />
 
       {/* Search + Count */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="relative w-full sm:w-80">
-          <SearchIcon className="text-ink-400 pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2" />
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="relative w-full sm:w-72">
+          <SearchIcon className="text-label-tertiary pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2" />
           <Input
-            placeholder="Search media by filename or alt text…"
+            placeholder="Search by filename or alt text…"
             className="pl-9"
             value={search}
             onValueChange={setSearch}
           />
         </div>
-        <Badge tone="neutral">{assets.length} files stored</Badge>
+        <Badge tone="neutral">{assets.length} files</Badge>
       </div>
 
-      {/* Drag & Drop Zone */}
+      {/* Drop Zone */}
       <div
         onDragOver={(e) => {
           e.preventDefault();
@@ -179,25 +179,25 @@ function MediaLibraryPage() {
         className={cn(
           "flex flex-col items-center justify-center rounded-2xl border border-dashed px-6 py-8 text-center transition-all",
           dragActive
-            ? "border-indigo-600 bg-indigo-50/70 ring-4 ring-indigo-500/10"
-            : "border-linen-300 bg-linen-50/70 hover:border-indigo-500",
+            ? "border-accent bg-accent-soft/60 ring-accent/10 ring-4"
+            : "hover:border-accent border-black/[0.14] bg-white",
         )}
       >
-        <div className="ring-linen-200 mb-2.5 flex h-11 w-11 items-center justify-center rounded-2xl bg-white text-indigo-600 shadow-2xs ring-1">
+        <div className="bg-fill-subtle text-label-secondary mb-2.5 flex h-10 w-10 items-center justify-center rounded-xl">
           <UploadCloudIcon className="h-5 w-5" aria-hidden="true" />
         </div>
-        <p className="text-ink-900 text-sm font-medium">
-          Drag and drop images here, or{" "}
+        <p className="text-label-primary text-[13.5px] font-medium">
+          Drop images here, or{" "}
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="cursor-pointer font-semibold text-indigo-600 underline-offset-2 hover:underline"
+            className="text-accent cursor-pointer font-medium hover:underline"
           >
-            browse your computer
+            choose files
           </button>
         </p>
-        <p className="text-ink-500 mt-1 text-xs">
-          Up to 25 MB per file · Automatic dimension detection & AVIF/WebP delivery
+        <p className="text-label-secondary mt-1 text-xs">
+          Up to 25 MB per file · Automatic dimensions & AVIF/WebP delivery
         </p>
       </div>
 
@@ -206,8 +206,8 @@ function MediaLibraryPage() {
       ) : assets.length === 0 ? (
         <EmptyState
           icon={<ImageIcon className="h-5 w-5" />}
-          title="Your media library is empty"
-          description="Upload images or documents to store them in Cloudflare R2 and attach them to entries."
+          title="No media yet"
+          description="Upload images or documents to store them in R2 and attach them to entries."
         />
       ) : (
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
@@ -218,24 +218,24 @@ function MediaLibraryPage() {
                 setSelected(asset);
                 setAltDraft(asset.alt);
               }}
-              className="group cursor-pointer overflow-hidden transition-all hover:border-indigo-500 hover:shadow-sm"
+              className="group cursor-pointer overflow-hidden transition-all hover:border-black/[0.14] hover:shadow-xs"
             >
-              <div className="bg-linen-200 aspect-4/3 overflow-hidden">
+              <div className="bg-fill-subtle aspect-4/3 overflow-hidden">
                 {asset.mimeType.startsWith("image/") ? (
                   <img
                     src={resolveMediaUrl(asset.url, { width: 480, fit: "cover", format: "auto" })}
                     alt={asset.alt || asset.filename}
-                    className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                    className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
                   />
                 ) : (
-                  <div className="text-ink-500 flex h-full items-center justify-center font-mono text-xs">
+                  <div className="text-label-secondary flex h-full items-center justify-center font-mono text-xs">
                     {asset.mimeType}
                   </div>
                 )}
               </div>
-              <div className="space-y-1 p-3">
-                <p className="text-ink-900 truncate text-xs font-semibold">{asset.filename}</p>
-                <p className="text-ink-500 text-[11px]">
+              <div className="space-y-0.5 p-3">
+                <p className="text-label-primary truncate text-xs font-medium">{asset.filename}</p>
+                <p className="text-label-secondary text-[11px] tabular-nums">
                   {formatBytes(asset.size)}
                   {asset.width && asset.height ? ` · ${asset.width}×${asset.height}` : ""}
                 </p>
@@ -245,7 +245,7 @@ function MediaLibraryPage() {
         </div>
       )}
 
-      {/* Asset Inspector Modal */}
+      {/* Asset Inspector */}
       <ModalDialog
         open={Boolean(selected)}
         onOpenChange={(open) => {
@@ -254,12 +254,12 @@ function MediaLibraryPage() {
           }
         }}
         title={selected?.filename ?? "Asset Details"}
-        description="Inspect dimensions, update accessibility alt text, or copy an optimized Cloudflare Images URL."
+        description="Inspect dimensions, update alt text, or copy an optimized image URL."
       >
         {selected ? (
           <div className="space-y-5">
             {selected.mimeType.startsWith("image/") ? (
-              <div className="border-linen-200 bg-linen-100 overflow-hidden rounded-xl border">
+              <div className="bg-fill-subtle overflow-hidden rounded-xl border border-black/[0.06]">
                 <img
                   src={resolveMediaUrl(selected.url, { width: 960, format: "auto" })}
                   alt={selected.alt || selected.filename}
@@ -268,11 +268,11 @@ function MediaLibraryPage() {
               </div>
             ) : null}
 
-            <div className="text-ink-600 flex flex-wrap items-center gap-2 text-xs">
+            <div className="flex flex-wrap items-center gap-1.5 text-xs">
               <Badge tone="neutral">{selected.mimeType}</Badge>
               <Badge tone="neutral">{formatBytes(selected.size)}</Badge>
               {selected.width && selected.height ? (
-                <Badge tone="indigo">
+                <Badge tone="blue">
                   {selected.width} × {selected.height}px
                 </Badge>
               ) : null}
@@ -287,7 +287,7 @@ function MediaLibraryPage() {
               />
             </Field>
 
-            <div className="border-linen-200 flex flex-wrap items-center justify-between gap-2 border-t pt-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-black/[0.06] pt-4">
               <div className="flex items-center gap-2">
                 <Button
                   size="sm"
@@ -295,7 +295,7 @@ function MediaLibraryPage() {
                   onClick={() => {
                     const url = resolveMediaUrl(selected.url, { width: 1200, format: "auto" });
                     void navigator.clipboard?.writeText(url);
-                    loomToast("Copied optimized image URL");
+                    loomToast("Copied image URL");
                   }}
                 >
                   <CopyIcon className="h-3.5 w-3.5" aria-hidden="true" />
@@ -304,13 +304,13 @@ function MediaLibraryPage() {
                 <ConfirmDialog
                   title={`Delete “${selected.filename}”?`}
                   description="This removes the file from Cloudflare R2 and its metadata record from D1."
-                  confirmLabel="Delete asset"
+                  confirmLabel="Delete"
                   onConfirm={() => handleDelete(selected.id)}
                   trigger={
                     <Button
                       size="sm"
                       variant="ghost"
-                      className="text-terracotta-600 hover:bg-terracotta-100"
+                      className="text-system-red hover:bg-system-red-soft hover:text-system-red"
                     >
                       <Trash2Icon className="h-3.5 w-3.5" aria-hidden="true" />
                       Delete
@@ -319,7 +319,7 @@ function MediaLibraryPage() {
                 />
               </div>
               <Button variant="solid" size="sm" onClick={handleSaveAlt}>
-                Save Alt Text
+                Save
               </Button>
             </div>
           </div>

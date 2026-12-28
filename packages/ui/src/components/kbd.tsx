@@ -12,7 +12,7 @@ export function Kbd({
   return (
     <kbd
       className={cn(
-        "border-linen-300 bg-linen-100 text-ink-500 inline-flex items-center rounded-md border px-1.5 py-0.5 font-mono text-[10px] leading-none font-medium shadow-[0_1px_0_rgba(22,21,19,0.06)]",
+        "text-label-secondary inline-flex items-center rounded-[5px] border border-black/[0.08] bg-black/[0.04] px-1.5 py-0.5 font-sans text-[11px] leading-none font-medium",
         className,
       )}
     >

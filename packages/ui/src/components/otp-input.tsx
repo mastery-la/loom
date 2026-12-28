@@ -17,8 +17,8 @@ export function OTPCodeInput({ maxLength = 6, ...props }: OTPCodeInputProps) {
           <OTPInputSlot key={index} index={index} />
         ))}
       </OTPInputGroup>
-      <OTPInputSeparator className="text-ink-400">
-        <MinusIcon className="h-4 w-4" aria-hidden="true" />
+      <OTPInputSeparator className="text-label-tertiary">
+        <MinusIcon className="h-3.5 w-3.5" aria-hidden="true" />
       </OTPInputSeparator>
       <OTPInputGroup>
         {secondHalf.map((index) => (

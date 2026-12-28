@@ -94,10 +94,10 @@ function EntryEditorPage() {
         setDirty(false);
         loomToast(
           nextStatus === "published"
-            ? "Published changes"
+            ? "Published"
             : nextStatus === "draft"
               ? "Moved to draft"
-              : "Saved changes",
+              : "Saved",
           { description: res.entry.title },
         );
       } catch (error) {
@@ -114,7 +114,6 @@ function EntryEditorPage() {
     [entry, values],
   );
 
-  // Cmd+S / Ctrl+S keyboard shortcut to save
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
@@ -140,10 +139,10 @@ function EntryEditorPage() {
   if (loading) {
     return (
       <div className="space-y-6">
-        <Skeleton className="h-12 w-72" />
-        <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
-          <Card className="space-y-5 p-7">
-            <Skeleton className="h-10 w-full" />
+        <Skeleton className="h-11 w-64" />
+        <div className="grid gap-5 lg:grid-cols-[1fr_19rem]">
+          <Card className="space-y-5 p-6">
+            <Skeleton className="h-9 w-full" />
             <Skeleton className="h-24 w-full" />
             <Skeleton className="h-64 w-full" />
           </Card>
@@ -160,8 +159,8 @@ function EntryEditorPage() {
   if (!entry) {
     return (
       <Card className="p-10 text-center">
-        <p className="text-ink-950 font-serif text-xl">Entry not found</p>
-        <Link to="/" className="mt-4 inline-block text-sm font-semibold text-indigo-600">
+        <p className="text-label-primary text-lg font-semibold">Entry not found</p>
+        <Link to="/" className="text-accent mt-3 inline-block text-sm font-medium hover:underline">
           Return to Overview
         </Link>
       </Card>
@@ -171,7 +170,9 @@ function EntryEditorPage() {
   const def = getCollectionDefinition(entry.collection);
   if (!def) {
     return (
-      <Card className="text-ink-500 p-10 text-center text-sm">Unknown collection schema.</Card>
+      <Card className="text-label-secondary p-10 text-center text-sm">
+        Unknown collection schema.
+      </Card>
     );
   }
 
@@ -229,27 +230,23 @@ function EntryEditorPage() {
 
   return (
     <div className="space-y-6">
-      {/* Sticky Editorial Action Bar */}
-      <div className="border-linen-200 bg-linen-100/90 sticky top-14 z-10 -mx-2 flex flex-col gap-4 border-b px-2 pt-1 pb-4 backdrop-blur-md sm:flex-row sm:items-center sm:justify-between lg:top-0 lg:pt-2">
-        <div className="space-y-1.5">
+      {/* Frosted Sticky Toolbar */}
+      <div className="bg-canvas/85 sticky top-13 z-10 -mx-2 flex flex-col gap-3 border-b border-black/[0.06] px-2 pt-1 pb-4 backdrop-blur-xl sm:flex-row sm:items-center sm:justify-between lg:top-0 lg:pt-2">
+        <div className="space-y-1">
           <Link
             to="/collections/$collection"
             params={{ collection: def.slug }}
-            className="text-ink-500 hover:text-ink-950 inline-flex items-center gap-1.5 text-xs font-semibold"
+            className="text-accent inline-flex items-center gap-1 text-xs font-medium hover:underline"
           >
             <ArrowLeftIcon className="h-3.5 w-3.5" aria-hidden="true" />
             {def.label}
           </Link>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="text-ink-950 font-serif text-2xl font-semibold sm:text-3xl">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-label-primary text-[22px] leading-tight font-semibold tracking-[-0.025em] sm:text-2xl">
               {entry.title}
             </h1>
             <StatusBadge status={entry.status} />
-            {dirty ? (
-              <Badge tone="ochre">Unsaved changes</Badge>
-            ) : (
-              <Badge tone="neutral">Saved</Badge>
-            )}
+            {dirty ? <Badge tone="amber">Unsaved</Badge> : null}
           </div>
         </div>
 
@@ -262,12 +259,12 @@ function EntryEditorPage() {
               void loadRevisions();
             }}
           >
-            <HistoryIcon className="h-4 w-4" aria-hidden="true" />
-            Revisions
+            <HistoryIcon className="h-3.5 w-3.5" aria-hidden="true" />
+            History
           </Button>
 
           <Button variant="secondary" disabled={saving} onClick={() => handleSave()}>
-            <SaveIcon className="h-4 w-4" aria-hidden="true" />
+            <SaveIcon className="h-3.5 w-3.5" aria-hidden="true" />
             <span>{saving ? "Saving…" : "Save"}</span>
             <Kbd className="hidden sm:inline-flex">⌘S</Kbd>
           </Button>
@@ -278,16 +275,16 @@ function EntryEditorPage() {
             </Button>
           ) : (
             <Button variant="solid" disabled={saving} onClick={() => handleSave("published")}>
-              <CheckIcon className="h-4 w-4" aria-hidden="true" />
+              <CheckIcon className="h-3.5 w-3.5" aria-hidden="true" />
               Publish
             </Button>
           )}
         </div>
       </div>
 
-      {/* 2-Column Editorial Workspace */}
-      <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
-        <Card className="space-y-6 p-6 sm:p-7">
+      {/* 2-Column Workspace */}
+      <div className="grid gap-5 lg:grid-cols-[1fr_19rem]">
+        <Card className="space-y-6 p-6">
           {primaryFields.map(([name, field]) => (
             <FieldRenderer
               key={name}
@@ -301,12 +298,10 @@ function EntryEditorPage() {
           ))}
         </Card>
 
-        <div className="space-y-5">
+        <div className="space-y-4">
           {sidebarFields.length > 0 ? (
             <Card className="space-y-5 p-5">
-              <p className="text-ink-500 text-xs font-semibold tracking-wider uppercase">
-                Details & Metadata
-              </p>
+              <p className="text-label-secondary text-xs font-medium">Details</p>
               {sidebarFields.map(([name, field]) => (
                 <FieldRenderer
                   key={name}
@@ -321,36 +316,38 @@ function EntryEditorPage() {
             </Card>
           ) : null}
 
-          <Card className="text-ink-500 space-y-3 p-5 text-xs">
-            <p className="text-ink-500 font-semibold tracking-wider uppercase">Document Info</p>
+          <Card className="text-label-secondary space-y-2.5 p-5 text-xs">
+            <p className="text-label-primary font-medium">Document Info</p>
             <div className="flex items-center justify-between gap-2">
               <span>Endpoint</span>
-              <code className="truncate font-mono text-[11px] text-indigo-700">
+              <code className="text-label-primary truncate font-mono text-[11px]">
                 /api/content/{entry.collection}/{entry.slug}
               </code>
             </div>
             <div className="flex items-center justify-between">
-              <span>Last updated</span>
-              <span>{new Date(entry.updatedAt).toLocaleString()}</span>
+              <span>Updated</span>
+              <span className="tabular-nums">{new Date(entry.updatedAt).toLocaleString()}</span>
             </div>
             {entry.publishedAt ? (
               <div className="flex items-center justify-between">
                 <span>Published</span>
-                <span>{new Date(entry.publishedAt).toLocaleDateString()}</span>
+                <span className="tabular-nums">
+                  {new Date(entry.publishedAt).toLocaleDateString()}
+                </span>
               </div>
             ) : null}
 
-            <div className="border-linen-200 border-t pt-3">
+            <div className="border-t border-black/[0.06] pt-3">
               <ConfirmDialog
                 title={`Delete “${entry.title}”?`}
                 description="This permanently removes the entry and all of its revision snapshots from D1."
-                confirmLabel="Delete entry"
+                confirmLabel="Delete"
                 onConfirm={handleDelete}
                 trigger={
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="text-terracotta-600 hover:bg-terracotta-100 w-full"
+                    className="text-system-red hover:bg-system-red-soft hover:text-system-red w-full"
                   >
                     <Trash2Icon className="h-3.5 w-3.5" aria-hidden="true" />
                     Delete {def.singularLabel}
@@ -362,29 +359,33 @@ function EntryEditorPage() {
         </div>
       </div>
 
-      {/* Revision History Modal */}
+      {/* Revision History Sheet */}
       <ModalDialog
         open={revisionsOpen}
         onOpenChange={setRevisionsOpen}
         title="Revision History"
-        description="Every save creates an immutable snapshot in D1. Restore any previous version with one click."
+        description="Every save records an immutable snapshot in D1."
       >
-        <div className="max-h-96 space-y-2.5 overflow-y-auto pr-1">
+        <div className="max-h-96 space-y-2 overflow-y-auto pr-1">
           {revisions.length === 0 ? (
-            <p className="text-ink-500 py-6 text-center text-sm">No revisions recorded yet.</p>
+            <p className="text-label-secondary py-6 text-center text-sm">
+              No revisions recorded yet.
+            </p>
           ) : (
             revisions.map((rev) => (
               <div
                 key={rev.id}
-                className="border-linen-200 bg-linen-50/70 flex items-center justify-between gap-3 rounded-xl border px-4 py-3"
+                className="bg-surface-subtle flex items-center justify-between gap-3 rounded-xl border border-black/[0.06] px-4 py-3"
               >
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
-                    <Badge tone="indigo">v{rev.version}</Badge>
+                    <Badge tone="blue">v{rev.version}</Badge>
                     <StatusBadge status={rev.status} />
                   </div>
-                  <p className="text-ink-900 mt-1 truncate text-sm font-medium">{rev.title}</p>
-                  <p className="text-ink-500 text-[11px]">
+                  <p className="text-label-primary mt-1 truncate text-[13px] font-medium">
+                    {rev.title}
+                  </p>
+                  <p className="text-label-secondary text-[11px] tabular-nums">
                     {new Date(rev.createdAt).toLocaleString()}
                   </p>
                 </div>

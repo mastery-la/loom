@@ -22,14 +22,18 @@ export function SwitchControl({
   return (
     <label
       className={cn(
-        "border-linen-200 bg-linen-50/70 hover:bg-linen-100/70 flex cursor-pointer items-center justify-between gap-4 rounded-xl border px-4 py-3 transition-colors",
-        disabled && "cursor-not-allowed opacity-60",
+        "bg-surface-subtle flex cursor-pointer items-center justify-between gap-4 rounded-xl border border-black/[0.06] px-3.5 py-3 transition-colors hover:bg-black/[0.02]",
+        disabled && "cursor-not-allowed opacity-55",
         className,
       )}
     >
       <div className="flex flex-col gap-0.5">
-        {label ? <span className="text-ink-900 text-sm font-medium">{label}</span> : null}
-        {description ? <span className="text-ink-500 text-xs">{description}</span> : null}
+        {label ? (
+          <span className="text-label-primary text-[13.5px] font-medium tracking-[-0.01em]">
+            {label}
+          </span>
+        ) : null}
+        {description ? <span className="text-label-secondary text-xs">{description}</span> : null}
       </div>
       <Switch
         checked={checked}
